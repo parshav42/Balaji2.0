@@ -1,0 +1,27 @@
+**Balaji Structure User**
+
+what userDo with this balaji :- 
+
+1) it automate her all task (not all over task) but it solve some user task e.g analysis mail, replay meail , chnages in her space, help to her devlopment 
+2) it assisten so he mange her all work together so user can't be timeless or like he can't be unfocus 
+
+** How Balsji AI comunicate**
+1) only be voice  through communication (lan english only)
+
+**memory**
+
+localy store: - create_folder[memory] (this memory transform into chunks) when llm need spesific dat will get it from locally
+
+
+**tools**
+
+mail,memory,RAG,search engine
+
+
+
+**Structure**
+
+see **/home/parolex/Balaji2.0/image.png**
+
+
+
