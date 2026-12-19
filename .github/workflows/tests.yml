@@ -13,8 +13,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install ".[dev]"
       - run: python -m pytest -q
-      - run: python -m ruff check src/balaji/{cli,config,hardware,installer,local_http,model_registry,runtime,setup,legacy_chat}.py tests/unit tests/security tests/integration
-      - run: python -m mypy src/balaji/{config,hardware,model_registry,local_http,runtime,installer,setup,cli}.py --follow-imports=silent --ignore-missing-imports
+      - run: python -m ruff check src/balaji/{cli,config,hardware,installer,local_http,model_registry,runtime,setup,legacy_chat,benchmark,context_budget,inference,inference_types,intents,ollama_transport,ollama_client,resource_manager}.py tests/unit tests/security tests/integration
+      - run: python -m mypy src/balaji/{config,hardware,model_registry,local_http,runtime,installer,setup,cli,benchmark,context_budget,inference,inference_types,intents,ollama_transport,ollama_client,resource_manager}.py --follow-imports=silent --ignore-missing-imports
       - run: python -m build
       - run: python -m twine check dist/*
       - run: balaji --version

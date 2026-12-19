@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from . import storage
+from .inference_types import Cancellation
 
 SECRET_RE = re.compile(r"\b(password|passphrase|otp|api[ -]?key|private[ -]?key|cvv|secret token|access token)\b", re.I)
 
@@ -55,12 +56,12 @@ def complete_task(task_id: int) -> str:
     return f"Completed task #{task_id}." if storage.finish_task(task_id) else f"No pending task #{task_id}."
 
 
-def search_documents(query: str) -> str:
+def search_documents(query: str, *, semantic: bool = True, cancel: Cancellation | None = None) -> str:
     """Retrieve excerpts from the local knowledge base with source labels."""
     from .rag import retrieve
     if not isinstance(query, str) or not query.strip():
         return "Please provide a search query."
-    hits = retrieve(query, top_k=4)
+    hits = retrieve(query, top_k=4, semantic=semantic, cancel=cancel)
     return "\n\n".join(f"Source: [{h['citation']}]\n{h['content']}" for h in hits) if hits else "No matching local document passages."
 
 TOOL_MAP = {f.__name__: f for f in (
@@ -80,13 +81,17 @@ SCHEMAS = [
 ]
 
 
-def execute_tool(name: str, args: dict) -> str:
+def execute_tool(name: str, args: dict, *, cancel: Cancellation | None = None) -> str:
     fn = TOOL_MAP.get(name)
     if not fn or not isinstance(args, dict):
         return "Rejected: unknown tool or invalid arguments."
     if set(args) - set(next(s for s in SCHEMAS if s["function"]["name"] == name)["function"]["parameters"]["properties"]):
         return "Rejected: unexpected tool arguments."
     try:
+        if cancel:
+            cancel.check()
+        if name == 'search_documents':
+            return search_documents(**args, cancel=cancel)
         return str(fn(**args))
     except (ValueError, TypeError) as exc:
         return f"Invalid tool arguments: {exc}"

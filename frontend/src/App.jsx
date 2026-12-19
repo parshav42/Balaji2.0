@@ -44,6 +44,7 @@ function App() {
   const [copiedIndex, setCopiedIndex] = useState(null);
   const textareaRef = useRef(null);
   const bottomRef = useRef(null);
+  const chatRequestRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -64,7 +65,12 @@ function App() {
   const modelName = modelStatus?.model || "Local model";
   const modelAvailable = modelStatus?.available === true;
 
+  useEffect(() => () => chatRequestRef.current?.abort(), []);
+
   function startNewChat() {
+    chatRequestRef.current?.abort();
+    chatRequestRef.current = null;
+    setIsLoading(false);
     setMessages([]);
     setInput("");
     setError("");
@@ -75,7 +81,9 @@ function App() {
   async function sendMessage(event) {
     event?.preventDefault();
     const content = input.trim();
-    if (!content || isLoading) return;
+    if (!content || chatRequestRef.current) return;
+    const controller = new AbortController();
+    chatRequestRef.current = controller;
 
     const nextMessages = [...messages, { role: "user", content }];
     setMessages(nextMessages);
@@ -89,6 +97,7 @@ function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: nextMessages }),
+        signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) {
@@ -97,16 +106,23 @@ function App() {
       if (typeof data.reply !== "string" || !data.reply.trim()) {
         throw new Error("The assistant returned an empty reply. Please try again.");
       }
+      if (chatRequestRef.current !== controller) return;
+      if (controller.signal.aborted) throw new DOMException("Request stopped", "AbortError");
       setMessages([...nextMessages, { role: "assistant", content: data.reply }]);
     } catch (requestError) {
-      setError(
-        requestError instanceof Error
+      if (chatRequestRef.current !== controller) return;
+      setMessages(messages);
+      setError(controller.signal.aborted
+        ? "Generation stopped."
+        : requestError instanceof Error
           ? requestError.message
-          : "Something went wrong. Please try again.",
-      );
+          : "Something went wrong. Please try again.");
     } finally {
-      setIsLoading(false);
-      textareaRef.current?.focus();
+      if (chatRequestRef.current === controller) {
+        chatRequestRef.current = null;
+        setIsLoading(false);
+        textareaRef.current?.focus();
+      }
     }
   }
 
@@ -331,8 +347,10 @@ function App() {
               <div className="composer-hint"><Mic size={14} /><span>Just start with a thought</span></div>
               <div className="composer-actions">
                 <span className="enter-hint">↵ to send</span>
-                <button className="send-button" type="submit" disabled={!input.trim() || isLoading} aria-label="Send message">
-                  {isLoading ? <span className="send-spinner" /> : <ArrowUp size={18} strokeWidth={2.3} />}
+                <button className="send-button" type={isLoading ? "button" : "submit"} disabled={!isLoading && !input.trim()}
+                        aria-label={isLoading ? "Stop generation" : "Send message"}
+                        onClick={isLoading ? () => chatRequestRef.current?.abort() : undefined}>
+                  {isLoading ? <X size={18} /> : <ArrowUp size={18} strokeWidth={2.3} />}
                 </button>
               </div>
             </div>

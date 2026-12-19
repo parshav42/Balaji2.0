@@ -145,3 +145,21 @@ def detect() -> Hardware:
 
 def describe(report: Hardware) -> dict:
     return asdict(report)
+
+
+@dataclass(frozen=True)
+class Resources:
+    total_ram: int
+    available_ram: int
+    swap_used: int
+    swap_total: int
+    cpu_percent: float
+    gpus: tuple[GPU, ...] = ()
+
+
+def resources() -> Resources:
+    """Refresh volatile resource counters without probing audio or disk."""
+    gpus = detect_gpus()
+    memory = psutil.virtual_memory()
+    swap = psutil.swap_memory()
+    return Resources(memory.total, memory.available, swap.used, swap.total, psutil.cpu_percent(), gpus)

@@ -6,8 +6,8 @@ import shutil
 from collections.abc import Callable
 
 from . import config, hardware, installer, runtime, storage
+from .inference_types import InferenceError
 from .model_registry import catalog, find_model, fits_now, recommend
-from .ollama_client import OllamaError
 
 
 def gib(value: int) -> str:
@@ -147,12 +147,12 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
                 if chosen and not fits_now(chosen, report):
                     output("Inference health test may exhaust available RAM.")
                 if _yes(prompt, "Run a short local inference health test now?"):
-                    from . import ollama_client
+                    from . import inference
 
                     try:
-                        reply = ollama_client.chat([{"role": "user", "content": "Reply with the word OK."}])
+                        reply = inference.chat([{"role": "user", "content": "Reply with the word OK."}])
                         health = "passed" if reply.get("content", "").strip() else "failed: empty response"
-                    except (OllamaError, ValueError) as exc:
+                    except (InferenceError, ValueError) as exc:
                         health = f"failed: {exc}"
             output(f"Inference health: {health}")
     except runtime.RuntimeErrorLocal as exc:

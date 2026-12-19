@@ -6,7 +6,7 @@ Last updated 2026-12-19. Working branch: balaji.
 | --- | --- |
 | Repository audit, baseline and plan | Complete |
 | 1 — packaging, CLI, hardware-aware setup | Complete (Linux package and guided setup slice) |
-| 2 — local inference and resource management | Pending (existing Ollama client and Phase 1 context/residency configuration available) |
+| 2 — local inference and resource management | Implemented; deterministic verification passed; live model metrics pending |
 | 3 — MCP and central permissions | Pending (legacy allowlist/approval workflow available) |
 | 4 — filesystem, desktop and system tools | Pending |
 | 5 — persistent memory, local embeddings and RAG | Pending (legacy SQLite and document retrieval available) |
@@ -36,4 +36,27 @@ See the [audit](docs/repository-audit.md), [implementation plan](docs/implementa
 
 Official Linux runtime/model downloads were exercised with controlled test inputs. A full multi-gigabyte upstream runtime installation and live inference/speech health tests were not run because there was no approval to download weights or install runtimes and the machine was low on memory. No database contents were read from the user's existing data during verification. No package was published.
 
-Next implementation milestone is Phase 2 (provider abstraction, cancellation, adaptive context management, fallback and measured model performance).
+## Phase 2 — Local intelligence engine
+
+The requested baseline was located at commit abf82eb on branch balaji. The editable interpreter imported src/balaji from this worktree. The 74-test baseline and React build were reproduced before edits. Existing settings and SQLite schemas are preserved.
+
+- The provider protocol, Ollama transport and inference turn service share local model discovery, streaming/non-streaming execution, structured tools, typed errors and cancellation. Business logic uses provider-neutral entry points.
+- Resource admission refreshes available physical RAM and resident models, estimates memory/context/response budgets, chooses conservative profiles, rejects competing heavy work and shares an advisory lock between Balaji processes using the same data directory.
+- An authorized smaller catalog model may be selected once before output or tool action. Model digests, explicit authorization and the original preference are preserved.
+- Terminal generation streams with its existing approval callback. Ctrl+C closes the connection and returns to the prompt. Both browser paths propagate disconnects. The agent persists completed turns and pending approvals atomically.
+- The deterministic read router covers time, tasks, memories, system resources and keyword document search. Local operations remain available in limited mode.
+- The benchmark reports synthetic generation, loading, token rates, Balaji RSS, observable runner RSS and optional client cancellation/recovery. It refuses unsafe loads.
+
+See [inference engine](docs/inference-engine.md), [resource management](docs/resource-management.md) and [benchmark results](docs/benchmark-results.md).
+
+### Phase 2 verification
+
+- Phase 1 baseline: 74 passing tests. Final suite: **114 passed, 1 skipped** (the intentionally opt-in live model test). Existing regression assertions were retained, with provider-specific mocks moved to the new inference entry point or a loopback server. No default test downloads weights.
+- Real loopback HTTP tests cover partial frames, malformed/truncated replies, first-event/idle/total deadlines, cancellation before and during a stream, cancellation during incomplete tool calls, one authorized fallback, pre-output failures, no replay after output/action, resource contention, stream limits and local-only guards. A separate terminal process received SIGINT during a blocked loopback stream, returned to its prompt and successfully answered the next question.
+- Configured Ruff and mypy checks pass, as do whole-source undefined-name/syntax checks and the React production build. Package wheel/sdist build and Twine metadata validation pass.
+- An isolated wheel installation outside the source tree passed pip check and guided setup with public downloads declined. Restart recovered synthetic approved tasks and memories through deterministic commands, reported unavailable Ollama for a general question and remained interactive. Reinstalled the final wheel into that clean environment and verified site-packages imports, dashboard assets, synthetic document upload, cited offline SSE, unchanged React JSON reply and typed offline error. The installed offline chat prompt arrived in 0.15 seconds with 37.04 MiB Balaji idle RSS.
+- Actual local benchmark preflight on the 3.61 GiB Linux host refused qwen3:1.7b with 0.73 GiB available RAM, 35,704,832-byte initial Balaji RSS and 36,966,400-byte sampled peak RSS. No runner loaded. The explicit live integration test also skipped safely at 0.74 GiB available RAM. Live first-token latency, runner RSS, throughput and live runner cancellation remain unverified.
+
+Main changes: inference_types.py, inference.py, ollama_client.py, ollama_transport.py, context_budget.py, resource_manager.py, hardware.py, model_registry.py, intents.py and benchmark.py. Existing agent, CLI, storage, retrieval, terminal, voice and browser modules were integrated with the new service; the original React JSON reply contract and local data schema remain intact. New resource/context and loopback/SIGINT tests are in tests/unit and tests/integration.
+
+Phase 3 MCP work is pending. Full live validation requires sufficient available physical RAM and a compatible installed model. See the opt-in commands and measured results in [benchmark results](docs/benchmark-results.md).

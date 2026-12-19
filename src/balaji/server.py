@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
-from anyio import CancelScope, to_thread
+from anyio import CancelScope, create_task_group, to_thread
 from fastapi import FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
-from balaji import agent, storage, config, rag, ollama_client, runtime
+from balaji import agent, storage, config, rag, inference
 from balaji import __version__
-from balaji.ollama_client import OllamaError
+from balaji.inference_types import Cancellation, InferenceError
 from balaji.voice_api import router as voice_router
 
 @asynccontextmanager
@@ -61,14 +61,46 @@ class ApprovalIn(BaseModel):
     approved: bool
 
 
+async def watch_disconnect(receive, cancel: Cancellation) -> None:
+    while True:
+        if (await receive())["type"] == "http.disconnect":
+            cancel.cancel()
+            return
+
+
+def failure_status(exc: Exception) -> int:
+    if not isinstance(exc, InferenceError):
+        return 400
+    return {"timeout": 504, "invalid_response": 502, "context_overflow": 400,
+            "cancelled": 499}.get(exc.code, 503)
+
+
 class ChatStreamResponse(StreamingResponse):
-    async def stream_response(self, send):
-        try:
-            await super().stream_response(send)
-        finally:
-            # A disconnect can happen while sending a chunk, with the generator still suspended.
-            with CancelScope(shield=True):
-                await self.body_iterator.aclose()
+    """Listen for disconnects even while the worker is waiting for its first token."""
+
+    def __init__(self, content, *, cancel: Cancellation, **kwargs):
+        super().__init__(content, **kwargs)
+        self.cancel = cancel
+
+    async def __call__(self, scope, receive, send):
+        async with create_task_group() as group:
+            async def disconnect():
+                await watch_disconnect(receive, self.cancel)
+                group.cancel_scope.cancel()
+
+            group.start_soon(disconnect)
+            try:
+                await super().stream_response(send)
+            except OSError:
+                self.cancel.cancel()
+            finally:
+                self.cancel.cancel()
+                group.cancel_scope.cancel()
+                with CancelScope(shield=True):
+                    await self.body_iterator.aclose()
+        if self.background is not None:
+            await self.background()
+
 
 @app.get("/", response_class=HTMLResponse)
 def index():
@@ -85,41 +117,60 @@ def health():
 @app.get("/api/status")
 def api_status():
     try:
-        runtime.require_local_model(config.MODEL)
-    except runtime.RuntimeErrorLocal:
+        inference.local_model(config.MODEL, inference.installed_models())
+    except InferenceError:
         return {"model": config.MODEL, "available": False}
     return {"model": config.MODEL, "available": True}
 
 
 @app.post("/api/chat")
-def chat(inp: ChatIn | LegacyChatIn):
-    try:
+async def chat(inp: ChatIn | LegacyChatIn, request: Request):
+    cancel = Cancellation()
+    if isinstance(inp, LegacyChatIn) and inp.messages[-1].role != "user":
+        raise HTTPException(status_code=422, detail="The last message must be from the user.")
+
+    def answer():
         if isinstance(inp, LegacyChatIn):
-            if inp.messages[-1].role != "user":
-                raise HTTPException(status_code=422, detail="The last message must be from the user.")
             from .legacy_chat import chat_completion
 
-            return {"reply": chat_completion([message.model_dump() for message in inp.messages])}
-        return agent.ask(inp.message, inp.session_id)
-    except (OllamaError, ValueError) as exc:
-        raise HTTPException(status_code=503 if isinstance(exc, OllamaError) else 400, detail=str(exc)) from exc
+            return {"reply": chat_completion([message.model_dump() for message in inp.messages], cancel=cancel)}
+        return agent.ask(inp.message, inp.session_id, cancel=cancel)
+
+    async with create_task_group() as group:
+        group.start_soon(watch_disconnect, request.receive, cancel)
+        try:
+            result = await to_thread.run_sync(answer)
+        except (InferenceError, ValueError) as exc:
+            result = JSONResponse(status_code=failure_status(exc), content={
+                "detail": str(exc), "code": getattr(exc, "code", "invalid_request")})
+        finally:
+            group.cancel_scope.cancel()
+    return result
+
 
 @app.post("/api/chat/stream")
 def chat_stream(inp: ChatIn):
+    cancel = Cancellation()
+
     async def events():
-        stream = agent.ask_stream(inp.message, inp.session_id)
+        stream = agent.ask_stream(inp.message, inp.session_id, cancel=cancel)
         try:
-            # Keep the Ollama iterator off the event loop and own its lifetime on disconnect.
+            # Do not abandon the worker thread: the disconnect listener interrupts its socket.
             while (event := await to_thread.run_sync(next, stream, None)) is not None:
+                cancel.check()
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-        except (OllamaError, ValueError) as exc:
-            status = "503" if isinstance(exc, OllamaError) else "400"
-            yield f"data: {json.dumps({'type':'error','status':status,'detail':str(exc)}, ensure_ascii=False)}\n\n"
+        except (InferenceError, ValueError) as exc:
+            if not cancel.cancelled:
+                error = {"type": "error", "status": str(failure_status(exc)), "detail": str(exc),
+                         "code": getattr(exc, "code", "invalid_request")}
+                yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
         finally:
+            cancel.cancel()
             with CancelScope(shield=True):
                 await to_thread.run_sync(stream.close)
 
-    return ChatStreamResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return ChatStreamResponse(events(), cancel=cancel, media_type="text/event-stream",
+                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 @app.get("/api/tasks")
 def tasks():

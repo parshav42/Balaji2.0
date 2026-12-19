@@ -9,6 +9,11 @@ from pydantic import BaseModel, Field
 from .hardware import GIB, MIB, Hardware
 
 
+def estimate_model_bytes(size: int, context_length: int) -> int:
+    """Conservative weight, KV cache and runtime-buffer estimate."""
+    return int(size * 1.15) + 256 * MIB + context_length * 128 * 1024
+
+
 class ModelSpec(BaseModel):
     name: str
     parameters_billions: float
@@ -20,8 +25,7 @@ class ModelSpec(BaseModel):
 
     @property
     def estimated_runtime_bytes(self) -> int:
-        # Includes approximate KV/cache and inference buffers; validate by measuring in Phase 2.
-        return int(self.download_bytes * 1.15) + max(256 * MIB, self.context_length * 128 * 1024)
+        return estimate_model_bytes(self.download_bytes, self.context_length)
 
 
 class Catalog(BaseModel):

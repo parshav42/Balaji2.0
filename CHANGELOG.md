@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Phase 2
+
+- Provider-neutral local inference and typed recovery, shared admission control and adaptive context/retention profiles.
+- Explicit local fallback authorization, streaming terminal approvals and reliable request cancellation.
+- Offline deterministic local intent routing and synthetic performance benchmark.
+- Original Phase 1 API, storage and voice compatibility, plus loopback and interruption tests.
+
 ## 0.1.0 — Phase 1 development milestone
 
 - Installable src-layout Python package and Balaji console script.

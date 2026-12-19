@@ -6,9 +6,12 @@ import json
 import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
+from dataclasses import asdict
 
-from . import __version__, config, hardware, runtime, setup
+from . import __version__, config, hardware, inference, runtime, setup
+from .inference_types import InferenceError
 from .model_registry import catalog, find_model, recommend
+from .resource_manager import active_workload, profile_for
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -21,10 +24,15 @@ def _parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="diagnose hardware and local dependencies")
     doctor.add_argument("--json", action="store_true", help="output a machine-readable report")
     sub.add_parser("config", help="show saved settings and data locations")
+    benchmark = sub.add_parser("benchmark", help="measure local inference with synthetic prompts")
+    benchmark.add_argument("--cancel", action="store_true", help="also measure client cancellation and verify recovery")
     models = sub.add_parser("models", help="inspect and select local models").add_subparsers(dest="model_command", required=True)
     models.add_parser("list", help="list known and installed models")
     select = models.add_parser("select", help="save a reviewed or installed local model")
     select.add_argument("name", nargs="?", help="model name; omit to use the hardware recommendation")
+    fallback = models.add_parser("fallback", help="inspect or authorize reviewed local fallback models")
+    fallback.add_argument("names", nargs="*", help="authorized catalog model names")
+    fallback.add_argument("--clear", action="store_true", help="revoke all automatic fallback authorization")
     voice = sub.add_parser("voice", help="Linux push-to-talk voice")
     voice.add_argument("--seconds", type=int, default=5)
     voice.add_argument("--listen-only", action="store_true")
@@ -38,19 +46,32 @@ def _parser() -> argparse.ArgumentParser:
 
 def _status(settings: config.Settings) -> dict:
     try:
-        models = runtime.installed_models()
+        models = inference.installed_models()
         running = True
-    except runtime.RuntimeErrorLocal:
+    except InferenceError:
         models = []
         running = False
-    model_spec = find_model(config.MODEL)
-    installed = (runtime.model_verified(model_spec, models) if model_spec else
-                 any(model.name == config.MODEL for model in models))
+    try:
+        inference.local_model(config.MODEL, models)
+        installed = True
+    except InferenceError:
+        installed = False
+    snapshot = hardware.resources()
+    profile = profile_for(snapshot.total_ram)
     return {
         "version": __version__,
         "setup_complete": settings.setup_complete,
         "model": config.MODEL,
         "model_installed": installed,
+        "fallback_models": list(config.FALLBACK_MODELS),
+        "resource_profile": profile.name,
+        "total_ram_bytes": snapshot.total_ram,
+        "available_ram_bytes": snapshot.available_ram,
+        "swap_used_bytes": snapshot.swap_used,
+        "swap_total_bytes": snapshot.swap_total,
+        "gpus": [asdict(gpu) for gpu in snapshot.gpus],
+        "cpu_percent": snapshot.cpu_percent,
+        "active_workload": active_workload(),
         "ollama_running": running,
         "ollama_binary": runtime.binary_path(settings),
         "installed_models": [model.__dict__ for model in models],
@@ -84,6 +105,18 @@ def _doctor(settings: config.Settings, as_json: bool) -> int:
 
 
 def _models(args: argparse.Namespace, settings: config.Settings) -> int:
+    if args.model_command == "fallback":
+        if args.clear and args.names:
+            raise ValueError("Use model names or --clear, separately.")
+        if args.clear or args.names:
+            authorized = [config.validate_model_name(name) for name in args.names]
+            if any(find_model(name) is None for name in authorized):
+                raise ValueError("Automatic fallback requires a reviewed catalog model.")
+            settings.fallback_models = list(dict.fromkeys(authorized))
+            config.save_settings(settings)
+            config.apply_settings(settings)
+        print("Authorized local fallback models:", ", ".join(settings.fallback_models) or "none")
+        return 0
     try:
         installed = runtime.installed_models()
     except runtime.RuntimeErrorLocal:
@@ -122,6 +155,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         config.apply_settings(settings)
         if args.command == "doctor":
             return _doctor(settings, args.json)
+        if args.command == "benchmark":
+            from .benchmark import run
+
+            result = run(measure_cancellation=args.cancel)
+            print(json.dumps(result, indent=2))
+            return 0 if result.get("status") == "completed" else 1
         if args.command == "status":
             print(json.dumps(_status(settings), indent=2))
             return 0
@@ -174,7 +213,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
                 terminal.main()
         return 0
-    except (ValueError, OSError, runtime.RuntimeErrorLocal) as exc:
+    except (ValueError, OSError, InferenceError, runtime.RuntimeErrorLocal) as exc:
         print(f"Balaji: {exc}", file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):

@@ -538,6 +538,8 @@ el('form').addEventListener('submit', async event => {
           answer.classList.remove('waiting');
           answer.textContent = reply;
           scrollChat();
+        } else if (update.type === 'notice') {
+          notice(update.text);
         } else if (update.type === 'tool') {
           reply = '';
           answer.classList.add('waiting');
@@ -566,9 +568,10 @@ el('form').addEventListener('submit', async event => {
     answer.classList.remove('waiting');
     if (job.controller.signal.aborted) {
       if (!reply) answer.remove();
+      else answer.textContent = reply + '\n\n[Stopped before completion]';
       setStatus('Ready', 'Generation stopped.');
     } else {
-      if (!reply) answer.textContent = 'Could not complete the reply.';
+      answer.textContent = reply ? reply + '\n\n[Incomplete response]' : 'Could not complete the reply.';
       endVoiceSession('Error', error.message);
     }
   } finally {
@@ -580,7 +583,7 @@ el('form').addEventListener('submit', async event => {
   if (voiceApproval) {
     // Speak a fixed prompt while the details and approval controls remain in the dashboard.
     void speak('This action needs your approval. Please choose Approve or Reject on the screen.');
-  } else if (job.allowSpeech && result) {
+  } else if (job.allowSpeech && result && !job.controller.signal.aborted) {
     void speak(result.answer);
   } else if (voiceMode) {
     continueConversation(job.controller.signal.aborted ? 'Generation stopped.' : '');

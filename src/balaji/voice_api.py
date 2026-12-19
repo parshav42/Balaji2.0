@@ -13,6 +13,7 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from . import voice
+from .inference_types import InferenceError
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 log = logging.getLogger(__name__)
@@ -68,14 +69,15 @@ def run_speech(operation, *args):
     try:
         return operation(*args)
     except voice.VoiceSetupError as exc:
-        log.warning("Local voice request failed: %s", exc)
-        # Keep full subprocess diagnostics in the server log.
+        log.warning("Local voice request failed (%s)", type(exc).__name__)
         detail = str(exc)
         if isinstance(exc, voice.VoiceProcessError):
-            detail = detail.partition(" failed")[0] + " failed. Check the server log and local voice setup."
+            detail = detail.partition(" failed")[0] + " failed. Check local voice setup."
         raise HTTPException(503, detail) from exc
+    except InferenceError as exc:
+        raise HTTPException(503, str(exc)) from exc
     except OSError as exc:
-        log.warning("Local voice file operation failed: %s", exc)
+        log.warning("Local voice file operation failed (%s)", type(exc).__name__)
         raise HTTPException(503, "Could not access local voice files. Check the server log.") from exc
     finally:
         speech_workers.release()

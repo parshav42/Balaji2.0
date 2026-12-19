@@ -19,6 +19,8 @@ import wave
 from pathlib import Path
 
 from balaji import agent, config, storage
+from balaji.inference_types import Cancelled, InferenceError
+from balaji.resource_manager import workload
 
 def approve_in_terminal(name: str, args: dict) -> bool:
     print(f"\n[Approval required] {name}: {args}")
@@ -108,7 +110,8 @@ def transcribe(wav_path: Path, output_stem: Path) -> str:
         raise VoiceSetupError(f"whisper-cli missing: {WHISPER_BIN}. Build whisper.cpp first.")
     if not WHISPER_MODEL.is_file():
         raise VoiceSetupError(f"Whisper model missing: {WHISPER_MODEL}. Download tiny.en first.")
-    execute([str(WHISPER_BIN), "-m", str(WHISPER_MODEL), "-f", str(wav_path), "-otxt", "-of", str(output_stem), "-nt"], label="Whisper transcription")
+    with workload("speech recognition"):
+        execute([str(WHISPER_BIN), "-m", str(WHISPER_MODEL), "-f", str(wav_path), "-otxt", "-of", str(output_stem), "-nt"], label="Whisper transcription")
     transcript_file = Path(str(output_stem) + ".txt")
     if not transcript_file.exists():
         raise VoiceSetupError("Whisper finished but did not write the transcript. Test whisper-cli manually.")
@@ -135,7 +138,8 @@ def synthesize(message: str, destination: Path) -> None:
     voice_config = VOICE_DIR / f"{PIPER_VOICE}.onnx.json"
     if not voice_model.is_file() or not voice_config.is_file():
         raise VoiceSetupError(f"Piper voice files missing in {VOICE_DIR}. Download {PIPER_VOICE}.")
-    execute([sys.executable, "-m", "piper", "-m", str(voice_model), "--config", str(voice_config),
+    with workload("speech synthesis"):
+        execute([sys.executable, "-m", "piper", "-m", str(voice_model), "--config", str(voice_config),
              "-f", str(destination)], label="Piper synthesis", input_text=message + "\n")
     try:
         with wave.open(str(destination), "rb") as wav:
@@ -183,10 +187,18 @@ def main(argv: list[str] | None = None) -> None:
                 print("[Whisper] No speech detected. Try again with a quieter room or longer duration.")
                 continue
             print("You:", question)
-            reply = agent.ask(question, "voice", approve_in_terminal)["answer"]
-            print("BALAJI:", reply)
-            speak(reply)
-    except (VoiceSetupError, OSError, ValueError) as e:
+            try:
+                result = agent.ask(question, "voice", approve_in_terminal)
+                if notice := result.get("notice"):
+                    print(notice)
+                reply = result["answer"]
+                print("BALAJI:", reply)
+                speak(reply)
+            except Cancelled:
+                print("Generation stopped. Press Enter to ask again.")
+            except InferenceError as exc:
+                print(f"Local inference: {exc}")
+    except (VoiceSetupError, InferenceError, OSError, ValueError) as e:
         print(f"\n[Setup problem] {e}", file=sys.stderr)
         raise SystemExit(1) from e
     except KeyboardInterrupt:

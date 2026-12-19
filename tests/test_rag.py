@@ -1,5 +1,5 @@
 import pytest
-from balaji import rag, storage
+from balaji import rag
 
 
 def test_ingest_and_retrieve():

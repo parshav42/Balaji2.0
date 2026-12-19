@@ -8,24 +8,17 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 from urllib import request
 
 from . import config
+from .inference_types import InstalledModel
 from .local_http import open_local
 from .model_registry import ModelSpec
 
 
 class RuntimeErrorLocal(RuntimeError):
     pass
-
-
-@dataclass(frozen=True)
-class InstalledModel:
-    name: str
-    size: int
-    digest: str
 
 
 def _request(endpoint: str, payload: dict | None = None, timeout: float = 3):
@@ -35,23 +28,28 @@ def _request(endpoint: str, payload: dict | None = None, timeout: float = 3):
     return open_local(req, timeout=timeout)
 
 
+def parse_installed_models(payload: dict) -> list[InstalledModel]:
+    models = []
+    if not isinstance(payload.get("models"), list):
+        raise TypeError("Invalid local model listing.")
+    for item in payload["models"]:
+        name = item.get("name") or item["model"]
+        try:
+            config.validate_model_name(name)
+        except (ValueError, TypeError):
+            continue
+        if item.get("remote_model") or item.get("remote_host"):
+            continue
+        size = int(item.get("size", 0))
+        if size > 0:
+            models.append(InstalledModel(name, size, item.get("digest", "")))
+    return models
+
+
 def installed_models() -> list[InstalledModel]:
     try:
         with _request("/api/tags") as response:
-            payload = json.load(response)
-        models = []
-        for item in payload["models"]:
-            name = item.get("name") or item["model"]
-            try:
-                config.validate_model_name(name)
-            except ValueError:
-                continue
-            if item.get("remote_model") or item.get("remote_host"):
-                continue
-            size = int(item.get("size", 0))
-            if size > 0:
-                models.append(InstalledModel(name, size, item.get("digest", "")))
-        return models
+            return parse_installed_models(json.load(response))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise RuntimeErrorLocal("Local Ollama is unavailable. Run balaji setup or start Ollama.") from exc
 
@@ -82,7 +80,7 @@ def ollama_session(settings: config.Settings) -> Iterator[bool]:
         return
     env = os.environ.copy()
     env.update(OLLAMA_HOST=config.ollama_origin(), OLLAMA_NO_CLOUD="1", OLLAMA_KEEP_ALIVE="0",
-               OLLAMA_MAX_LOADED_MODELS="1", OLLAMA_NUM_PARALLEL="1")
+               OLLAMA_MAX_LOADED_MODELS="1", OLLAMA_NUM_PARALLEL="1", OLLAMA_MAX_QUEUE="1")
     env.pop("OLLAMA_API_KEY", None)
     try:
         process = subprocess.Popen([binary, "serve"], env=env, stdout=subprocess.DEVNULL,

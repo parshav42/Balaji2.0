@@ -6,7 +6,6 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 from . import config
 
 
@@ -74,11 +73,14 @@ def add_message(session: str, role: str, content: str) -> None:
                    (session, role, content, now()))
 
 
-def add_turn(session: str, question: str, answer: str) -> None:
+def add_turn(session: str, question: str, answer: str, pending: dict | None = None) -> None:
     timestamp = now()
     with connection() as db:
         db.executemany("INSERT INTO messages(session_id,role,content,created_at) VALUES(?,?,?,?)",
                        [(session, "user", question, timestamp), (session, "assistant", answer, timestamp)])
+        if pending:
+            db.execute("INSERT INTO approvals(id,session_id,tool_name,arguments,created_at) VALUES(?,?,?,?,?)",
+                       (pending["id"], session, pending["tool_name"], json.dumps(pending["arguments"]), timestamp))
 
 
 def history(session: str, limit: int = 16) -> list[dict]:

@@ -5,7 +5,7 @@ Work in vertical slices with regression tests, actual integration checks where p
 | Phase | Deliverable | Completion gate |
 | --- | --- | --- |
 | 1 | Package, console entry point, persisted guided setup, model registry, hardware report, local runtime provisioning and diagnostics | Wheel installs in a clean environment, first-run/restart tests, offline startup, original API and voice regression suite. |
-| 2 | Provider interface, adaptive inference, bounded context, streaming/cancellation, lifecycle, intent router | Local inference and fallback tests, measured first-token latency on supported hardware. |
+| 2 | Provider interface, adaptive inference, bounded context, streaming/cancellation, lifecycle, intent router and synthetic benchmark | Implemented and verified with isolated loopback tests and packaged CLI. Live first-token, runner RSS and cancellation measurements are pending suitable available RAM and an installed model. |
 | 3 | SDK-based MCP client/server registration, discovery and schemas, central scoped permission engine, audit and network policy | Real stdio MCP exchange and permission/prompt-injection regression tests. |
 | 4 | Scoped filesystem, system and platform desktop operations | Search/open approved files; blocked traversal and unauthorized mutations. |
 | 5 | Memory layers, approved indexing and incremental RAG, local embeddings and vector store, privacy/export/deletion | Restart and provenance tests, changed/deleted documents leave no stale retrievable chunks. |

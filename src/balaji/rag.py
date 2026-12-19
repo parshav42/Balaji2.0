@@ -6,7 +6,8 @@ import math
 import re
 from pathlib import Path
 from . import config, storage
-from .ollama_client import embed, OllamaError
+from .inference import embed
+from .inference_types import Cancellation, Cancelled, InferenceError
 
 WORD_RE = re.compile(r"[a-zA-Z0-9_]{2,}")
 
@@ -68,7 +69,9 @@ def ingest_bytes(filename: str, data: bytes) -> dict:
             if config.EMBED_MODEL:
                 try:
                     vector = embed(item)
-                except OllamaError as exc:
+                except Cancelled:
+                    raise
+                except InferenceError as exc:
                     raise ValueError(f"Embedding model unavailable: {exc}") from exc
             chunks.append((page, len(chunks) + 1, item, vector))
     if not chunks:
@@ -84,19 +87,24 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x*y for x, y in zip(a, b)) / norm if norm else 0.0
 
 
-def retrieve(query: str, top_k: int = 4) -> list[dict]:
+def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cancellation | None = None) -> list[dict]:
+    cancel = cancel or Cancellation()
+    cancel.check()
     chunks = storage.all_chunks()
     if not chunks:
         return []
     terms = set(WORD_RE.findall(query.lower()))
     q_vec = []
-    if config.EMBED_MODEL and any(r["embedding"] for r in chunks):
+    if semantic and config.EMBED_MODEL and any(r["embedding"] for r in chunks):
         try:
-            q_vec = embed(query)
-        except OllamaError:
+            q_vec = embed(query, cancel)
+        except Cancelled:
+            raise
+        except InferenceError:
             pass   # Continue with keyword retrieval while Ollama embed model is down.
     scored = []
     for row in chunks:
+        cancel.check()
         words = set(WORD_RE.findall(row["content"].lower()))
         lexical = len(terms & words) / max(1, len(terms))
         vector = json.loads(row["embedding"]) if row["embedding"] else []

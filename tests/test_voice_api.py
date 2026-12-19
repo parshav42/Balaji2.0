@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 import server
 import voice
-from balaji import ollama_client, voice_api
+from balaji import inference, voice_api
 
 
 WAV_HEADER = b"RIFF\x24\x00\x00\x00WAVE"
@@ -157,13 +157,13 @@ def test_transcript_uses_streaming_chat_and_explicit_approval(client, audio_mode
     transcript = "Remember that I prefer offline software"
     monkeypatch.setattr(voice, "transcribe", lambda *_: transcript)
 
-    def model(messages, tools):
+    def model(messages, tools, **_kwargs):
         assert messages[-1]["content"] == transcript
         yield {"content": "I can remember that."}
         yield {"tool_calls": [{"function": {"name": "remember_fact",
                                            "arguments": {"fact": "I prefer offline software"}}}]}
 
-    monkeypatch.setattr(ollama_client, "chat_stream", model)
+    monkeypatch.setattr(inference, "chat_stream", model)
     spoken = upload(client).json()
     response = client.post("/api/chat/stream", json={"message": spoken["text"], "session_id": "voice-web"})
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]

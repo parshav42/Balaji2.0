@@ -1,12 +1,16 @@
 from fastapi.testclient import TestClient
 
-from balaji import cli, config, ollama_client, runtime, server
+from balaji import cli, config, inference, runtime, server
+from balaji.inference_types import ServiceUnavailable
 
 
 def test_status_and_saved_model(monkeypatch, capsys):
     def unavailable():
         raise runtime.RuntimeErrorLocal("Offline")
     monkeypatch.setattr(runtime, "installed_models", unavailable)
+    def inference_unavailable():
+        raise ServiceUnavailable("Offline")
+    monkeypatch.setattr(inference, "installed_models", inference_unavailable)
     assert cli.main(["models", "select", "qwen3:1.7b"]) == 0
     assert config.load_settings().model == "qwen3:1.7b"
     assert cli.main(["status"]) == 0
@@ -16,7 +20,7 @@ def test_status_and_saved_model(monkeypatch, capsys):
 
 
 def test_legacy_react_chat_and_packaged_dashboard(monkeypatch):
-    monkeypatch.setattr(ollama_client, "chat", lambda messages: {"content": "Local response"})
+    monkeypatch.setattr(inference, "chat", lambda messages, **_kwargs: {"content": "Local response"})
     with TestClient(server.app) as client:
         reply = client.post("/api/chat", json={"messages": [{"role": "user", "content": "Hi"}]})
         assert reply.json() == {"reply": "Local response"}

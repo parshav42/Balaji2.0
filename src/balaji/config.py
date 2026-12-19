@@ -38,6 +38,7 @@ class Settings(BaseModel):
 
     setup_complete: bool = False
     model: str = "qwen3:0.6b"
+    fallback_models: list[str] = Field(default_factory=list)
     context_length: int = Field(default=2048, ge=512, le=32768)
     keep_alive: str = "0s"
     auto_start_ollama: bool = False
@@ -45,6 +46,11 @@ class Settings(BaseModel):
     network_mode: Literal["offline", "online", "restricted"] = "offline"
 
     _local_model = field_validator("model")(validate_model_name)
+
+    @field_validator("fallback_models")
+    @classmethod
+    def validate_fallback_models(cls, names: list[str]) -> list[str]:
+        return list(dict.fromkeys(validate_model_name(name) for name in names))
 
 
 def private_directory(path: Path) -> None:
@@ -89,6 +95,7 @@ DB_PATH = Path(os.environ.get("BALAJI_DB", str(_default_db))).expanduser()
 OLLAMA_URL = os.environ.get("BALAJI_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODEL = os.environ.get("BALAJI_MODEL", Settings().model)
 EMBED_MODEL = os.environ.get("BALAJI_EMBED_MODEL", "").strip()
+FALLBACK_MODELS: tuple[str, ...] = ()
 CONTEXT_LENGTH = 2048
 KEEP_ALIVE = "0s"
 MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -96,8 +103,9 @@ MAX_HISTORY = 16
 
 
 def apply_settings(settings: Settings) -> None:
-    global MODEL, CONTEXT_LENGTH, KEEP_ALIVE
+    global MODEL, FALLBACK_MODELS, CONTEXT_LENGTH, KEEP_ALIVE
     MODEL = validate_model_name(os.environ.get("BALAJI_MODEL", settings.model))
+    FALLBACK_MODELS = tuple(settings.fallback_models)
     CONTEXT_LENGTH = settings.context_length
     KEEP_ALIVE = settings.keep_alive
 
