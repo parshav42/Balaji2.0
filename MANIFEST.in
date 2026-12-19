@@ -1,0 +1,12 @@
+include SECURITY.md CONTRIBUTING.md CHANGELOG.md PROGRESS.md
+include main.py server.py voice.py run_linux.sh requirements*.txt .env.example
+recursive-include docs *.md
+recursive-include examples *.md
+recursive-include models *.md
+recursive-include tests *.py
+recursive-include frontend/src *.jsx *.css *.js
+include frontend/index.html frontend/package*.json frontend/vite.config.js
+recursive-include llm *.py
+prune frontend/node_modules
+prune frontend/dist
+global-exclude *.pyc *.sqlite3 *.sqlite3-wal *.sqlite3-shm

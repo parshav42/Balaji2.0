@@ -1,0 +1,129 @@
+"""Private, persistent local settings with legacy environment overrides."""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+
+def data_directory() -> Path:
+    if override := os.environ.get("BALAJI_HOME"):
+        return Path(override).expanduser().resolve()
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+    return base / "balaji-ai"
+
+
+def validate_model_name(value: str) -> str:
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}", value):
+        raise ValueError("Invalid Ollama model name.")
+    if any(part in {"", ".", ".."} for part in value.split("/")) or "cloud" in value.casefold():
+        raise ValueError("Choose a local Ollama model.")
+    return value
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    setup_complete: bool = False
+    model: str = "qwen3:0.6b"
+    context_length: int = Field(default=2048, ge=512, le=32768)
+    keep_alive: str = "0s"
+    auto_start_ollama: bool = False
+    ollama_binary: str | None = None
+    network_mode: Literal["offline", "online", "restricted"] = "offline"
+
+    _local_model = field_validator("model")(validate_model_name)
+
+
+def private_directory(path: Path) -> None:
+    path.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if os.name == "posix" and (path == DATA_DIR or DATA_DIR in path.parents):
+        path.chmod(0o700)
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    path = path or SETTINGS_PATH
+    if not path.exists():
+        return Settings()
+    try:
+        return Settings.model_validate_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValidationError) as exc:
+        raise ValueError(f"Cannot read settings at {path}. Correct or move the file, then run balaji setup.") from exc
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    path = path or SETTINGS_PATH
+    private_directory(path.parent)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(settings.model_dump_json(indent=2) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+DATA_DIR = data_directory()
+SETTINGS_PATH = DATA_DIR / "settings.json"
+# An editable checkout may already hold the original assistant database.
+ROOT = Path(__file__).resolve().parents[2]
+LEGACY_DB = ROOT / "data" / "balaji.sqlite3"
+_default_db = LEGACY_DB if (ROOT / "pyproject.toml").exists() and LEGACY_DB.is_file() and not os.environ.get("BALAJI_HOME") else DATA_DIR / "balaji.sqlite3"
+DB_PATH = Path(os.environ.get("BALAJI_DB", str(_default_db))).expanduser()
+OLLAMA_URL = os.environ.get("BALAJI_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+MODEL = os.environ.get("BALAJI_MODEL", Settings().model)
+EMBED_MODEL = os.environ.get("BALAJI_EMBED_MODEL", "").strip()
+CONTEXT_LENGTH = 2048
+KEEP_ALIVE = "0s"
+MAX_FILE_BYTES = 5 * 1024 * 1024
+MAX_HISTORY = 16
+
+
+def apply_settings(settings: Settings) -> None:
+    global MODEL, CONTEXT_LENGTH, KEEP_ALIVE
+    MODEL = validate_model_name(os.environ.get("BALAJI_MODEL", settings.model))
+    CONTEXT_LENGTH = settings.context_length
+    KEEP_ALIVE = settings.keep_alive
+
+
+def validate_ollama_url() -> None:
+    """Accept only a loopback HTTP origin."""
+    url = urlsplit(OLLAMA_URL)
+    if (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or url.username is not None or url.password is not None
+            or url.path not in {"", "/"} or url.query or url.fragment):
+        raise ValueError("BALAJI_OLLAMA_URL must be a local HTTP origin (localhost or 127.0.0.1).")
+    _ = url.port  # Validate the port as well.
+
+
+def ollama_origin() -> str:
+    validate_ollama_url()
+    url = urlsplit(OLLAMA_URL)
+    # Resolve localhost ourselves to avoid a hosts-file or DNS redirect.
+    host = "[::1]" if url.hostname == "::1" else "127.0.0.1"
+    return f"http://{host}:{url.port or 80}"
+
+
+if SETTINGS_PATH.is_file():
+    # Legacy Python and web entry points use the same saved configuration.
+    # CLI loads settings explicitly so corrupt settings produce an actionable error.
+    try:
+        apply_settings(load_settings())
+    except ValueError:
+        pass

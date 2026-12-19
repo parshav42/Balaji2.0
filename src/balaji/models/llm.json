@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "registry": "https://registry.ollama.ai/v2/library/qwen3/manifests/",
+  "license": "Apache-2.0",
+  "license_source": "https://ollama.com/library/qwen3:latest/blobs/d18a5cc71b84",
+  "models": [
+    {"name": "qwen3:0.6b", "parameters_billions": 0.6, "quantization": "Q4_K_M", "download_bytes": 522653277, "ram_gib": 4, "context_length": 1024, "manifest_sha256": "7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435"},
+    {"name": "qwen3:1.7b", "parameters_billions": 1.7, "quantization": "Q4_K_M", "download_bytes": 1359292957, "ram_gib": 8, "context_length": 2048, "manifest_sha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"},
+    {"name": "qwen3:4b", "parameters_billions": 4, "quantization": "Q4_K_M", "download_bytes": 2497293444, "ram_gib": 16, "context_length": 4096, "manifest_sha256": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"},
+    {"name": "qwen3:8b", "parameters_billions": 8, "quantization": "Q4_K_M", "download_bytes": 5225387677, "ram_gib": 16, "context_length": 4096, "manifest_sha256": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"},
+    {"name": "qwen3:14b", "parameters_billions": 14, "quantization": "Q4_K_M", "download_bytes": 9276198077, "ram_gib": 32, "context_length": 4096, "manifest_sha256": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8"},
+    {"name": "qwen3:32b", "parameters_billions": 32, "quantization": "Q4_K_M", "download_bytes": 20201253341, "ram_gib": 64, "context_length": 8192, "manifest_sha256": "030ee887880fc378860c2dd35101da424377520441ae4bfe7be6deff8ade7840"}
+  ]
+}

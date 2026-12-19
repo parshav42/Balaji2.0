@@ -35,6 +35,7 @@ const suggestions = [
 
 function App() {
   const [messages, setMessages] = useState([]);
+  const [modelStatus, setModelStatus] = useState(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +48,21 @@ function App() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/status", { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error("Local status unavailable");
+        return response.json();
+      })
+      .then(setModelStatus)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const modelName = modelStatus?.model || "Local model";
+  const modelAvailable = modelStatus?.available === true;
 
   function startNewChat() {
     setMessages([]);
@@ -192,7 +208,7 @@ function App() {
               aria-expanded={menuOpen}
             >
               <span className="model-indicator"><Sparkles size={13} /></span>
-              <span>Qwen 3</span>
+              <span>{modelName}</span>
               <span className="local-tag">LOCAL</span>
               <ChevronDown size={14} />
             </button>
@@ -204,10 +220,10 @@ function App() {
                   <div className="model-option">
                     <span className="model-indicator"><Sparkles size={13} /></span>
                     <span className="model-option-copy">
-                      <strong>Qwen 3</strong>
-                      <small>1.7B · Running locally</small>
+                      <strong>{modelName}</strong>
+                      <small>{modelAvailable ? "Installed locally" : "Setup or runtime unavailable"}</small>
                     </span>
-                    <Check size={15} className="model-check" />
+                    {modelAvailable && <Check size={15} className="model-check" />}
                   </div>
                 </div>
               </>

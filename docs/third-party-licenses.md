@@ -1,0 +1,37 @@
+# Third-party licensing inventory
+
+Phase 1 inventory recorded from installed Python/Node package metadata and upstream model and engine sources on 2026-12-19. The distribution ships original project code, the model manifest and the existing HTML dashboard. It does not redistribute third-party wheels, runtime archives, voice weights, LLM weights or datasets.
+
+| Component | License reported by upstream/package |
+| --- | --- |
+| FastAPI, Pydantic | MIT |
+| Uvicorn, pypdf, psutil, zstandard | BSD-3-Clause |
+| python-multipart | Apache-2.0 |
+| pytest, Ruff, mypy, build | MIT |
+| HTTPX | BSD-3-Clause |
+| Twine | Apache-2.0 |
+| React, React DOM, Vite and React Vite plugin | MIT |
+| lucide-react | ISC |
+
+External runtime/model components:
+
+- Ollama source is MIT licensed. Linux release archives are downloaded from the upstream publisher; their bundled libraries have separate licenses. [Ollama license](https://github.com/ollama/ollama/blob/main/LICENSE).
+- Reviewed Qwen3 models in the catalog use the Apache 2.0 license, with manifest digests and download sizes recorded in the catalog. [Qwen3 license](https://ollama.com/library/qwen3:latest/blobs/d18a5cc71b84).
+- Whisper.cpp is MIT licensed; the Whisper model code and weights have their own upstream MIT license. Use the version and license from the downloaded build. [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [Whisper](https://github.com/openai/whisper).
+- Piper is GPL-3.0-or-later. Balaji invokes the independently installed CLI as a subprocess. The optional Python package and its models are distributed by their upstream projects. [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md).
+- The legacy Lessac voice has restricted training data. Existing local installations remain selectable. A new installation uses LJSpeech medium by default, with public-domain training recordings per Piper's upstream inventory. Voice cards and training-chain provenance need review before any redistribution. [Piper voice lineage](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
+- FFmpeg's license depends on its build (LGPL/GPL), and OS audio utilities and drivers retain their distribution licenses. They are user-installed external executables. [FFmpeg legal information](https://ffmpeg.org/legal.html).
+- The optional user-selected embedding model, training datasets, speech model versions and future integrations need individual review before distribution or automatic provisioning.
+
+The clean Linux wheel environment also resolved the following transitive Python dependencies.
+
+| License metadata | Packages and tested versions |
+| --- | --- |
+| MIT | annotated-doc 0.0.7, annotated-types 0.8.0, anyio 4.16.0, h11 0.16.0, pydantic-core 2.50.5, typing-inspection 0.4.5 |
+| BSD-3-Clause | click 8.5.1, idna 3.22, starlette 1.11.1 |
+| Apache-2.0 | opentelemetry-api 1.46.2 |
+| PSF-2.0 | typing-extensions 4.16.0 |
+
+The wheel's dependency check passed. All 67 npm packages installed for the Linux frontend build reported licenses in their package metadata (58 MIT, 6 ISC, 1 Apache-2.0, 1 CC-BY-4.0, 1 BSD-3-Clause). The 50 locked platform-specific optional packages absent from this Linux installation require review when validating those platforms. The Node dependency tree is fixed by the existing package-lock.json.
+
+Prior to a public release, record the complete resolved dependency tree and license notices on each supported platform, review all transitive and optional dependencies, and audit upstream archives/weights and training data for redistribution rights. This initial inventory does not certify every possible optional artifact.
