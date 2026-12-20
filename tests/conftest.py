@@ -12,6 +12,8 @@ from balaji.ollama_transport import Timeouts
 
 @pytest.fixture(autouse=True)
 def local_db(monkeypatch, tmp_path):
+    # Legacy API regression fixtures explicitly exercise the local development mode.
+    monkeypatch.setattr(config, "API_AUTH_REQUIRED", False)
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "app")
     monkeypatch.setattr(config, "SETTINGS_PATH", config.DATA_DIR / "settings.json")
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "balaji-test.sqlite3")
@@ -24,6 +26,9 @@ def local_db(monkeypatch, tmp_path):
     monkeypatch.setattr(inference, "_provider", None)
     monkeypatch.delenv("BALAJI_MODEL", raising=False)
     storage.init_db()
+    yield
+    from balaji.mcp import client
+    client.close_all()
 
 
 class Loopback:

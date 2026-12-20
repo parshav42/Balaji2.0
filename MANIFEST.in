@@ -1,7 +1,8 @@
 include SECURITY.md CONTRIBUTING.md CHANGELOG.md PROGRESS.md
 include main.py server.py voice.py run_linux.sh requirements*.txt .env.example
 recursive-include docs *.md
-recursive-include examples *.md
+recursive-include examples *.md *.py
+recursive-include scripts *.py
 recursive-include models *.md
 recursive-include tests *.py
 recursive-include frontend/src *.jsx *.css *.js

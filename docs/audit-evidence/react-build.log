@@ -1,0 +1,13 @@
+
+> balaji-chat@1.0.0 build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 1578 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.60 kB │ gzip:  0.36 kB
+dist/assets/index-Cef9iYgj.css   12.77 kB │ gzip:  3.69 kB
+dist/assets/index-B_r2FKHu.js   168.19 kB │ gzip: 53.16 kB
+✓ built in 1.54s

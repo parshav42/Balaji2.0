@@ -144,3 +144,11 @@ def plan_embedding(model: InstalledModel, residents: list[ResidentModel], snapsh
     if estimated_additional_bytes(model, 512, resident) > available_budget(snapshot, profile):
         raise InsufficientResources("Local embedding model cannot safely fit. Keyword search remains available.")
     return _keep_alive(profile, next((item for item in residents if item.name == model.name), None))
+
+
+def tool_memory_available(required_bytes: int) -> bool:
+    """Physical RAM admission for tool work, using the same OS reserve as inference."""
+    import psutil
+
+    memory = psutil.virtual_memory()
+    return required_bytes <= max(0, memory.available - profile_for(memory.total).reserve_bytes)

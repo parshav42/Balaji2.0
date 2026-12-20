@@ -43,6 +43,36 @@ class Settings(BaseModel):
     keep_alive: str = "0s"
     auto_start_ollama: bool = False
     ollama_binary: str | None = None
+    index_roots: list[str] = Field(default_factory=list)
+    voice_language: Literal["en", "hi", "mr", "auto"] = "en"
+    microphone: str = "default"
+    voice_name: str = ""
+    speaking_speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    wake_enabled: bool = False
+    wake_phrase: str = "Hey Balaji"
+    wake_model: str = ""
+    wake_threshold: float = Field(default=0.6, ge=0.05, le=1.0)
+    vad_threshold: int = Field(default=350, ge=50, le=8000)
+    recording_limit: int = Field(default=15, ge=2, le=30)
+    voice_barge_in: bool = False
+    automatic_memory: bool = False
+    save_episodes: bool = False
+    memory_retention_days: int = Field(default=365, ge=1, le=3650)
+    desktop_enabled: bool = True
+    orb_size: int = Field(default=54, ge=48, le=56)
+    orb_x: float = Field(default=0.5, ge=0, le=1)
+    orb_y: float = Field(default=0.92, ge=0, le=1)
+    orb_hide_ms: int = Field(default=1800, ge=200, le=10000)
+    activate_shortcut: str = "Ctrl+Alt+Space"
+    stop_shortcut: str = "Ctrl+Alt+X"
+    timezone: str = ""
+    autostart: bool = False
+    browser_search_url: str = ""
+    browser_origins: list[str] = Field(default_factory=list)
+    browser_headless: bool = False
+    browser_executable: str = ""
+    file_roots: list[str] = Field(default_factory=list)
+    audit_retention_days: int = Field(default=30, ge=1, le=3650)
     network_mode: Literal["offline", "online", "restricted"] = "offline"
 
     _local_model = field_validator("model")(validate_model_name)
@@ -100,6 +130,7 @@ CONTEXT_LENGTH = 2048
 KEEP_ALIVE = "0s"
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_HISTORY = 16
+API_AUTH_REQUIRED = os.environ.get("BALAJI_API_DEV", "0") != "1"
 
 
 def apply_settings(settings: Settings) -> None:

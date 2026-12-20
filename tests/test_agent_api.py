@@ -1,10 +1,11 @@
 import json
 
 import anyio
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
+
 import server
-from balaji import agent, storage, inference
+from balaji import agent, inference, storage
 
 
 def fixed_reply(messages, tools, **_kwargs):

@@ -120,7 +120,7 @@ function approval(p) {
   if (approvalIds.has(p.id)) return;
   approvalIds.add(p.id);
   const originSession = session;
-  const container = msg('assistant', `Permission required: ${p.tool_name}\n${JSON.stringify(p.arguments)}`);
+  const container = msg('assistant', `Permission required: ${p.tool_name}\nEffect: ${p.scope || "local tool"}\nDestination: ${p.destination || "local device"}\n${JSON.stringify(p.arguments)}`);
   const controls = document.createElement('div');
   controls.className = 'action';
   for (const [label, allow] of [['Approve', true], ['Reject', false]]) {
@@ -131,7 +131,7 @@ function approval(p) {
       for (const child of controls.children) child.disabled = true;
       try {
         const result = await request('/api/approvals/' + p.id, {
-          method: 'POST', headers: jsonHeaders, body: JSON.stringify({approved: allow})
+          method: 'POST', headers: jsonHeaders, body: JSON.stringify({approved: allow, session_id: originSession})
         });
         if (session === originSession) {
           const message = result.result || result.status;
@@ -623,5 +623,136 @@ el('newchat').addEventListener('click', () => {
 });
 
 updateControls();
-void loadConversation();
-void refresh();
+async function authLogin(token) {
+  return request('/api/auth', {method: 'POST', headers: jsonHeaders, body: JSON.stringify({token})});
+}
+async function initializeDashboard() {
+  const fragment = new URLSearchParams(location.hash.slice(1)).get('balaji-token');
+  if (fragment) history.replaceState(null, '', location.pathname + location.search);
+  try {
+    if (fragment) await authLogin(fragment);
+    const auth = await request('/api/auth/status');
+    if (!auth.authenticated) {
+      el('auth-dialog').showModal();
+      return;
+    }
+    void loadConversation();
+    void refresh();
+  } catch (error) {
+    el('auth-error').textContent = error.message;
+    el('auth-dialog').showModal();
+  }
+}
+el('auth-form').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await authLogin(el('auth-token').value);
+    el('auth-token').value = '';
+    el('auth-dialog').close();
+    void loadConversation();
+    void refresh();
+  } catch (error) { el('auth-error').textContent = error.message; }
+};
+void initializeDashboard();
+
+// Operator controls are available in the packaged dashboard as well as React.
+const toolDialog = el('tool-dialog');
+let toolTimer = null;
+let toolsRefreshing = false;
+const postToolControl = (path, data) => request(path, {
+  method: 'POST', headers: jsonHeaders, body: JSON.stringify(data)
+});
+
+function managerRow(parent, description) {
+  const row = document.createElement('div');
+  row.className = 'tool-manager-row';
+  const text = document.createElement('span');
+  text.textContent = description;
+  row.append(text);
+  parent.append(row);
+  return row;
+}
+
+function managerButton(row, label, action, disabled = false) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.disabled = disabled;
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await action(); await refreshToolControls(); }
+    catch (error) { el('tools-feedback').textContent = error.message; }
+    finally { button.disabled = disabled; }
+  };
+  row.append(button);
+}
+
+async function refreshToolControls() {
+  if (toolsRefreshing || !toolDialog.open) return;
+  toolsRefreshing = true;
+  try {
+    const [tools, peers, executions, audit] = await Promise.all([
+      request('/api/tools'), request('/api/mcp'), request('/api/executions?limit=20'), request('/api/audit?limit=20')
+    ]);
+    const selected = el('tool-select').value;
+    el('tools-registry').replaceChildren();
+    el('tool-select').replaceChildren();
+    for (const tool of tools) {
+      const row = managerRow(el('tools-registry'), `${tool.name} · ${tool.permissions.join(', ')} · ${tool.risk}${tool.health ? ` · ${tool.health.failures}/${tool.health.samples} recent failures` : ''}`);
+      const permission = document.createElement('select');
+      permission.setAttribute('aria-label', `Permission for ${tool.name}`);
+      const modes = tool.network || tool.side_effect !== 'read' || ['HIGH', 'CRITICAL'].includes(tool.risk) ?
+        ['deny', 'ask'] : ['deny', 'ask', 'once', 'session', 'always'];
+      for (const mode of modes) permission.add(new Option(mode, mode));
+      permission.value = tool.permission;
+      permission.onchange = async () => {
+        try { await postToolControl(`/api/permissions/${encodeURIComponent(tool.id)}`, {mode: permission.value}); }
+        catch (error) { el('tools-feedback').textContent = error.message; }
+        await refreshToolControls();
+      };
+      row.append(permission);
+      managerButton(row, tool.enabled ? 'Disable' : 'Enable', () =>
+        postToolControl(`/api/tools/${encodeURIComponent(tool.id)}/enabled`, {enabled: !tool.enabled}));
+      if (tool.enabled) el('tool-select').add(new Option(tool.name, tool.id));
+    }
+    if ([...el('tool-select').options].some(option => option.value === selected)) el('tool-select').value = selected;
+    el('tools-servers').replaceChildren();
+    for (const peer of peers) {
+      const row = managerRow(el('tools-servers'), `${peer.id} · ${peer.kind} · ${peer.connected ? 'Connected' : 'Disconnected'}`);
+      managerButton(row, peer.connected ? 'Disconnect' : 'Connect', () =>
+        postToolControl(`/api/mcp/${peer.id}/connection`, {enabled: !peer.connected}), !peer.approved || peer.network_blocked);
+    }
+    el('tools-history').replaceChildren();
+    for (const item of executions) {
+      const row = managerRow(el('tools-history'), `${item.tool_id} · ${item.state} · ${item.verification} · ${item.duration_ms} ms`);
+      if (item.session_id === session && ['requested', 'validating', 'authorizing', 'awaiting_approval', 'approved', 'executing', 'verifying'].includes(item.state)) {
+        managerButton(row, 'Cancel', () => postToolControl(`/api/executions/${item.id}/cancel`, {}));
+      }
+    }
+    el('tools-audit').replaceChildren();
+    for (const item of audit) managerRow(el('tools-audit'), `${item.timestamp} · ${item.tool_id} · ${item.reason} · ${item.outcome}`);
+  } catch (error) {
+    el('tools-feedback').textContent = error.message;
+  } finally { toolsRefreshing = false; }
+}
+
+el('tools-open').onclick = () => {
+  toolDialog.showModal();
+  void refreshToolControls();
+  toolTimer = window.setInterval(refreshToolControls, 2000);
+};
+el('tools-close').onclick = () => toolDialog.close();
+toolDialog.onclose = () => window.clearInterval(toolTimer);
+el('tool-run').onsubmit = async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button');
+  button.disabled = true;
+  el('tools-result').textContent = 'Running…';
+  try {
+    const data = await postToolControl(`/api/tools/${encodeURIComponent(el('tool-select').value)}/invoke`, {
+      arguments: JSON.parse(el('tool-args').value), session_id: session
+    });
+    el('tools-result').textContent = data.text;
+    if (data.pending) { toolDialog.close(); approval(data.pending); }
+  } catch (error) { el('tools-result').textContent = error.message; }
+  finally { button.disabled = false; void refreshToolControls(); }
+};

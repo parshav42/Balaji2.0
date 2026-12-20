@@ -1,0 +1,444 @@
+* Getting build dependencies for sdist...
+running egg_info
+writing src/balaji_ai.egg-info/PKG-INFO
+writing dependency_links to src/balaji_ai.egg-info/dependency_links.txt
+writing entry points to src/balaji_ai.egg-info/entry_points.txt
+writing requirements to src/balaji_ai.egg-info/requires.txt
+writing top-level names to src/balaji_ai.egg-info/top_level.txt
+reading manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no files found matching '*.js' under directory 'frontend/src'
+no previously-included directories found matching 'frontend/node_modules'
+no previously-included directories found matching 'frontend/dist'
+warning: no previously-included files matching '*.pyc' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-wal' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-shm' found anywhere in distribution
+adding license file 'LICENSE'
+writing manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+* Building sdist...
+running sdist
+running egg_info
+writing src/balaji_ai.egg-info/PKG-INFO
+writing dependency_links to src/balaji_ai.egg-info/dependency_links.txt
+writing entry points to src/balaji_ai.egg-info/entry_points.txt
+writing requirements to src/balaji_ai.egg-info/requires.txt
+writing top-level names to src/balaji_ai.egg-info/top_level.txt
+reading manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no files found matching '*.js' under directory 'frontend/src'
+no previously-included directories found matching 'frontend/node_modules'
+no previously-included directories found matching 'frontend/dist'
+warning: no previously-included files matching '*.pyc' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-wal' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-shm' found anywhere in distribution
+adding license file 'LICENSE'
+writing manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+running check
+creating balaji_ai-0.1.0
+creating balaji_ai-0.1.0/docs
+creating balaji_ai-0.1.0/docs/decisions
+creating balaji_ai-0.1.0/examples
+creating balaji_ai-0.1.0/frontend
+creating balaji_ai-0.1.0/frontend/src
+creating balaji_ai-0.1.0/llm
+creating balaji_ai-0.1.0/models/manifests
+creating balaji_ai-0.1.0/scripts
+creating balaji_ai-0.1.0/src/balaji
+creating balaji_ai-0.1.0/src/balaji/capabilities
+creating balaji_ai-0.1.0/src/balaji/mcp
+creating balaji_ai-0.1.0/src/balaji/models
+creating balaji_ai-0.1.0/src/balaji/web
+creating balaji_ai-0.1.0/src/balaji_ai.egg-info
+creating balaji_ai-0.1.0/tests
+creating balaji_ai-0.1.0/tests/integration
+creating balaji_ai-0.1.0/tests/security
+creating balaji_ai-0.1.0/tests/unit
+copying files to balaji_ai-0.1.0...
+copying .env.example -> balaji_ai-0.1.0
+copying CHANGELOG.md -> balaji_ai-0.1.0
+copying CONTRIBUTING.md -> balaji_ai-0.1.0
+copying LICENSE -> balaji_ai-0.1.0
+copying MANIFEST.in -> balaji_ai-0.1.0
+copying PROGRESS.md -> balaji_ai-0.1.0
+copying README.md -> balaji_ai-0.1.0
+copying SECURITY.md -> balaji_ai-0.1.0
+copying main.py -> balaji_ai-0.1.0
+copying pyproject.toml -> balaji_ai-0.1.0
+copying requirements-dev.txt -> balaji_ai-0.1.0
+copying requirements-voice.txt -> balaji_ai-0.1.0
+copying requirements.txt -> balaji_ai-0.1.0
+copying run_linux.sh -> balaji_ai-0.1.0
+copying server.py -> balaji_ai-0.1.0
+copying voice.py -> balaji_ai-0.1.0
+copying docs/IMPLEMENTATION_STATUS.md -> balaji_ai-0.1.0/docs
+copying docs/MASTER_IMPLEMENTATION_REPORT.md -> balaji_ai-0.1.0/docs
+copying docs/architecture.md -> balaji_ai-0.1.0/docs
+copying docs/benchmark-results.md -> balaji_ai-0.1.0/docs
+copying docs/desktop-assistant.md -> balaji_ai-0.1.0/docs
+copying docs/implementation-plan.md -> balaji_ai-0.1.0/docs
+copying docs/inference-engine.md -> balaji_ai-0.1.0/docs
+copying docs/phase3-report.md -> balaji_ai-0.1.0/docs
+copying docs/phase3-tools.md -> balaji_ai-0.1.0/docs
+copying docs/repository-audit.md -> balaji_ai-0.1.0/docs
+copying docs/resource-management.md -> balaji_ai-0.1.0/docs
+copying docs/speech.md -> balaji_ai-0.1.0/docs
+copying docs/third-party-licenses.md -> balaji_ai-0.1.0/docs
+copying docs/decisions/0001-package-and-runtime.md -> balaji_ai-0.1.0/docs/decisions
+copying examples/knowledge.md -> balaji_ai-0.1.0/examples
+copying examples/phase3_benchmark.py -> balaji_ai-0.1.0/examples
+copying examples/phase3_mcp_server.py -> balaji_ai-0.1.0/examples
+copying examples/phase3_native.py -> balaji_ai-0.1.0/examples
+copying frontend/index.html -> balaji_ai-0.1.0/frontend
+copying frontend/package-lock.json -> balaji_ai-0.1.0/frontend
+copying frontend/package.json -> balaji_ai-0.1.0/frontend
+copying frontend/vite.config.js -> balaji_ai-0.1.0/frontend
+copying frontend/src/App.jsx -> balaji_ai-0.1.0/frontend/src
+copying frontend/src/ToolsPanel.jsx -> balaji_ai-0.1.0/frontend/src
+copying frontend/src/main.jsx -> balaji_ai-0.1.0/frontend/src
+copying frontend/src/styles.css -> balaji_ai-0.1.0/frontend/src
+copying llm/llm.py -> balaji_ai-0.1.0/llm
+copying models/manifests/README.md -> balaji_ai-0.1.0/models/manifests
+copying scripts/benchmark_master.py -> balaji_ai-0.1.0/scripts
+copying scripts/evaluate_wakeword.py -> balaji_ai-0.1.0/scripts
+copying scripts/train_wakeword.py -> balaji_ai-0.1.0/scripts
+copying src/balaji/__init__.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/__main__.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/agent.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/api_auth.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/benchmark.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/cli.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/config.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/context_budget.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/desktop.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/desktop_commands.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/desktop_ipc.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/hardware.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/inference.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/inference_types.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/installer.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/intents.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/legacy_chat.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/local_http.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/model_registry.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/ollama_client.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/ollama_transport.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/rag.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/resource_manager.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/runtime.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/scheduler.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/server.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/setup.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/shortcuts.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/storage.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/terminal.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/tools.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/voice.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/voice_api.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/voice_session.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/wake_model.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/workflows.py -> balaji_ai-0.1.0/src/balaji
+copying src/balaji/capabilities/__init__.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/atspi_bridge.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/browser.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/documents.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/formats.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/linux.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/memory.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/capabilities/scopedfs.py -> balaji_ai-0.1.0/src/balaji/capabilities
+copying src/balaji/mcp/__init__.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/admin.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/builtin_server.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/catalog.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/client.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/dispatcher.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/lifecycle.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/registry.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/router.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/sdk.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/state.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/stdio.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/mcp/types.py -> balaji_ai-0.1.0/src/balaji/mcp
+copying src/balaji/models/llm.json -> balaji_ai-0.1.0/src/balaji/models
+copying src/balaji/web/dashboard.js -> balaji_ai-0.1.0/src/balaji/web
+copying src/balaji/web/index.html -> balaji_ai-0.1.0/src/balaji/web
+copying src/balaji_ai.egg-info/PKG-INFO -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying src/balaji_ai.egg-info/SOURCES.txt -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying src/balaji_ai.egg-info/dependency_links.txt -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying src/balaji_ai.egg-info/entry_points.txt -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying src/balaji_ai.egg-info/requires.txt -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying src/balaji_ai.egg-info/top_level.txt -> balaji_ai-0.1.0/src/balaji_ai.egg-info
+copying tests/conftest.py -> balaji_ai-0.1.0/tests
+copying tests/test_agent_api.py -> balaji_ai-0.1.0/tests
+copying tests/test_rag.py -> balaji_ai-0.1.0/tests
+copying tests/test_storage_tools.py -> balaji_ai-0.1.0/tests
+copying tests/test_voice.py -> balaji_ai-0.1.0/tests
+copying tests/test_voice_api.py -> balaji_ai-0.1.0/tests
+copying tests/integration/test_cli_package.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_desktop_schedule.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_inference_runtime.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_linux_capabilities.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_live_inference.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_mcp_permissions.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_mcp_remote.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_memory_index.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_phase3_sdk.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_productivity.py -> balaji_ai-0.1.0/tests/integration
+copying tests/integration/test_voice_session.py -> balaji_ai-0.1.0/tests/integration
+copying tests/security/test_api_auth.py -> balaji_ai-0.1.0/tests/security
+copying tests/security/test_local_runtime.py -> balaji_ai-0.1.0/tests/security
+copying tests/unit/test_context_resources.py -> balaji_ai-0.1.0/tests/unit
+copying tests/unit/test_installer.py -> balaji_ai-0.1.0/tests/unit
+copying tests/unit/test_setup_hardware.py -> balaji_ai-0.1.0/tests/unit
+copying tests/unit/test_wake_model.py -> balaji_ai-0.1.0/tests/unit
+Writing balaji_ai-0.1.0/setup.cfg
+Creating tar archive
+removing 'balaji_ai-0.1.0' (and everything under it)
+* Building wheel from sdist
+* Getting build dependencies for wheel...
+running egg_info
+writing src/balaji_ai.egg-info/PKG-INFO
+writing dependency_links to src/balaji_ai.egg-info/dependency_links.txt
+writing entry points to src/balaji_ai.egg-info/entry_points.txt
+writing requirements to src/balaji_ai.egg-info/requires.txt
+writing top-level names to src/balaji_ai.egg-info/top_level.txt
+reading manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no files found matching '*.js' under directory 'frontend/src'
+no previously-included directories found matching 'frontend/node_modules'
+no previously-included directories found matching 'frontend/dist'
+warning: no previously-included files matching '*.pyc' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-wal' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-shm' found anywhere in distribution
+adding license file 'LICENSE'
+writing manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+* Building wheel...
+running bdist_wheel
+running build
+running build_py
+creating build/lib/balaji
+copying src/balaji/__init__.py -> build/lib/balaji
+copying src/balaji/voice.py -> build/lib/balaji
+copying src/balaji/local_http.py -> build/lib/balaji
+copying src/balaji/setup.py -> build/lib/balaji
+copying src/balaji/ollama_client.py -> build/lib/balaji
+copying src/balaji/api_auth.py -> build/lib/balaji
+copying src/balaji/benchmark.py -> build/lib/balaji
+copying src/balaji/scheduler.py -> build/lib/balaji
+copying src/balaji/desktop_ipc.py -> build/lib/balaji
+copying src/balaji/context_budget.py -> build/lib/balaji
+copying src/balaji/model_registry.py -> build/lib/balaji
+copying src/balaji/cli.py -> build/lib/balaji
+copying src/balaji/runtime.py -> build/lib/balaji
+copying src/balaji/desktop_commands.py -> build/lib/balaji
+copying src/balaji/shortcuts.py -> build/lib/balaji
+copying src/balaji/hardware.py -> build/lib/balaji
+copying src/balaji/voice_session.py -> build/lib/balaji
+copying src/balaji/wake_model.py -> build/lib/balaji
+copying src/balaji/ollama_transport.py -> build/lib/balaji
+copying src/balaji/storage.py -> build/lib/balaji
+copying src/balaji/workflows.py -> build/lib/balaji
+copying src/balaji/intents.py -> build/lib/balaji
+copying src/balaji/installer.py -> build/lib/balaji
+copying src/balaji/terminal.py -> build/lib/balaji
+copying src/balaji/voice_api.py -> build/lib/balaji
+copying src/balaji/agent.py -> build/lib/balaji
+copying src/balaji/inference.py -> build/lib/balaji
+copying src/balaji/tools.py -> build/lib/balaji
+copying src/balaji/inference_types.py -> build/lib/balaji
+copying src/balaji/resource_manager.py -> build/lib/balaji
+copying src/balaji/rag.py -> build/lib/balaji
+copying src/balaji/__main__.py -> build/lib/balaji
+copying src/balaji/desktop.py -> build/lib/balaji
+copying src/balaji/config.py -> build/lib/balaji
+copying src/balaji/legacy_chat.py -> build/lib/balaji
+copying src/balaji/server.py -> build/lib/balaji
+creating build/lib/balaji/mcp
+copying src/balaji/mcp/__init__.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/client.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/router.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/builtin_server.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/stdio.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/lifecycle.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/sdk.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/registry.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/types.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/catalog.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/state.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/admin.py -> build/lib/balaji/mcp
+copying src/balaji/mcp/dispatcher.py -> build/lib/balaji/mcp
+creating build/lib/balaji/capabilities
+copying src/balaji/capabilities/__init__.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/atspi_bridge.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/formats.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/linux.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/browser.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/documents.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/scopedfs.py -> build/lib/balaji/capabilities
+copying src/balaji/capabilities/memory.py -> build/lib/balaji/capabilities
+running egg_info
+writing src/balaji_ai.egg-info/PKG-INFO
+writing dependency_links to src/balaji_ai.egg-info/dependency_links.txt
+writing entry points to src/balaji_ai.egg-info/entry_points.txt
+writing requirements to src/balaji_ai.egg-info/requires.txt
+writing top-level names to src/balaji_ai.egg-info/top_level.txt
+reading manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no files found matching '*.js' under directory 'frontend/src'
+no previously-included directories found matching 'frontend/node_modules'
+no previously-included directories found matching 'frontend/dist'
+warning: no previously-included files matching '*.pyc' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-wal' found anywhere in distribution
+warning: no previously-included files matching '*.sqlite3-shm' found anywhere in distribution
+adding license file 'LICENSE'
+writing manifest file 'src/balaji_ai.egg-info/SOURCES.txt'
+creating build/lib/balaji/web
+copying src/balaji/web/index.html -> build/lib/balaji/web
+copying src/balaji/web/dashboard.js -> build/lib/balaji/web
+creating build/lib/balaji/models
+copying src/balaji/models/llm.json -> build/lib/balaji/models
+installing to build/bdist.linux-x86_64/wheel
+running install
+running install_lib
+creating build/bdist.linux-x86_64/wheel
+creating build/bdist.linux-x86_64/wheel/balaji
+copying build/lib/balaji/__init__.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/voice.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/local_http.py -> build/bdist.linux-x86_64/wheel/./balaji
+creating build/bdist.linux-x86_64/wheel/balaji/mcp
+copying build/lib/balaji/mcp/__init__.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/client.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/router.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/builtin_server.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/stdio.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/lifecycle.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/sdk.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/registry.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/types.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/catalog.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/state.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/admin.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/mcp/dispatcher.py -> build/bdist.linux-x86_64/wheel/./balaji/mcp
+copying build/lib/balaji/setup.py -> build/bdist.linux-x86_64/wheel/./balaji
+creating build/bdist.linux-x86_64/wheel/balaji/models
+copying build/lib/balaji/models/llm.json -> build/bdist.linux-x86_64/wheel/./balaji/models
+copying build/lib/balaji/ollama_client.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/api_auth.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/benchmark.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/scheduler.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/desktop_ipc.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/context_budget.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/model_registry.py -> build/bdist.linux-x86_64/wheel/./balaji
+creating build/bdist.linux-x86_64/wheel/balaji/capabilities
+copying build/lib/balaji/capabilities/__init__.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/atspi_bridge.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/formats.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/linux.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/browser.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/documents.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/scopedfs.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/capabilities/memory.py -> build/bdist.linux-x86_64/wheel/./balaji/capabilities
+copying build/lib/balaji/cli.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/runtime.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/desktop_commands.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/shortcuts.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/hardware.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/voice_session.py -> build/bdist.linux-x86_64/wheel/./balaji
+creating build/bdist.linux-x86_64/wheel/balaji/web
+copying build/lib/balaji/web/dashboard.js -> build/bdist.linux-x86_64/wheel/./balaji/web
+copying build/lib/balaji/web/index.html -> build/bdist.linux-x86_64/wheel/./balaji/web
+copying build/lib/balaji/wake_model.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/ollama_transport.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/storage.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/workflows.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/intents.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/installer.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/terminal.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/voice_api.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/agent.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/inference.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/tools.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/inference_types.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/resource_manager.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/rag.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/__main__.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/desktop.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/config.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/legacy_chat.py -> build/bdist.linux-x86_64/wheel/./balaji
+copying build/lib/balaji/server.py -> build/bdist.linux-x86_64/wheel/./balaji
+running install_egg_info
+Copying src/balaji_ai.egg-info to build/bdist.linux-x86_64/wheel/./balaji_ai-0.1.0-py3.12.egg-info
+running install_scripts
+creating build/bdist.linux-x86_64/wheel/balaji_ai-0.1.0.dist-info/WHEEL
+creating '/tmp/balaji-final-audit-BcyNZ0/dist/.tmp-wp8n72gr/balaji_ai-0.1.0-py3-none-any.whl' and adding 'build/bdist.linux-x86_64/wheel' to it
+adding 'balaji/__init__.py'
+adding 'balaji/__main__.py'
+adding 'balaji/agent.py'
+adding 'balaji/api_auth.py'
+adding 'balaji/benchmark.py'
+adding 'balaji/cli.py'
+adding 'balaji/config.py'
+adding 'balaji/context_budget.py'
+adding 'balaji/desktop.py'
+adding 'balaji/desktop_commands.py'
+adding 'balaji/desktop_ipc.py'
+adding 'balaji/hardware.py'
+adding 'balaji/inference.py'
+adding 'balaji/inference_types.py'
+adding 'balaji/installer.py'
+adding 'balaji/intents.py'
+adding 'balaji/legacy_chat.py'
+adding 'balaji/local_http.py'
+adding 'balaji/model_registry.py'
+adding 'balaji/ollama_client.py'
+adding 'balaji/ollama_transport.py'
+adding 'balaji/rag.py'
+adding 'balaji/resource_manager.py'
+adding 'balaji/runtime.py'
+adding 'balaji/scheduler.py'
+adding 'balaji/server.py'
+adding 'balaji/setup.py'
+adding 'balaji/shortcuts.py'
+adding 'balaji/storage.py'
+adding 'balaji/terminal.py'
+adding 'balaji/tools.py'
+adding 'balaji/voice.py'
+adding 'balaji/voice_api.py'
+adding 'balaji/voice_session.py'
+adding 'balaji/wake_model.py'
+adding 'balaji/workflows.py'
+adding 'balaji/capabilities/__init__.py'
+adding 'balaji/capabilities/atspi_bridge.py'
+adding 'balaji/capabilities/browser.py'
+adding 'balaji/capabilities/documents.py'
+adding 'balaji/capabilities/formats.py'
+adding 'balaji/capabilities/linux.py'
+adding 'balaji/capabilities/memory.py'
+adding 'balaji/capabilities/scopedfs.py'
+adding 'balaji/mcp/__init__.py'
+adding 'balaji/mcp/admin.py'
+adding 'balaji/mcp/builtin_server.py'
+adding 'balaji/mcp/catalog.py'
+adding 'balaji/mcp/client.py'
+adding 'balaji/mcp/dispatcher.py'
+adding 'balaji/mcp/lifecycle.py'
+adding 'balaji/mcp/registry.py'
+adding 'balaji/mcp/router.py'
+adding 'balaji/mcp/sdk.py'
+adding 'balaji/mcp/state.py'
+adding 'balaji/mcp/stdio.py'
+adding 'balaji/mcp/types.py'
+adding 'balaji/models/llm.json'
+adding 'balaji/web/dashboard.js'
+adding 'balaji/web/index.html'
+adding 'balaji_ai-0.1.0.dist-info/licenses/LICENSE'
+adding 'balaji_ai-0.1.0.dist-info/METADATA'
+adding 'balaji_ai-0.1.0.dist-info/WHEEL'
+adding 'balaji_ai-0.1.0.dist-info/entry_points.txt'
+adding 'balaji_ai-0.1.0.dist-info/top_level.txt'
+adding 'balaji_ai-0.1.0.dist-info/RECORD'
+removing build/bdist.linux-x86_64/wheel
+Successfully built balaji_ai-0.1.0.tar.gz and balaji_ai-0.1.0-py3-none-any.whl

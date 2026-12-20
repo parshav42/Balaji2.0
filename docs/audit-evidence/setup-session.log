@@ -1,0 +1,51 @@
+
+Welcome to Balaji AI. Your settings, memory and conversations are stored on this device.
+Settings: /tmp/balaji-final-audit-BcyNZ0/setup-home/settings.json
+Database: /tmp/balaji-final-audit-BcyNZ0/setup-home/balaji.sqlite3
+Linux · elementary OS 8 (kernel 7.0.0-43-generic) · x86_64 · Python 3.12.3
+CPU: 8 logical cores, 4 physical
+CPU acceleration instructions: avx, avx2, avx512f, fma, sse4_2
+RAM: 1.59 GiB available of 3.61 GiB
+Disk: 147.88 GiB free for Balaji, 147.88 GiB for models (local estimate)
+GPU: Intel (GPU acceleration unverified, available VRAM unknown)
+Microphone: detected; speaker: detected
+Desktop: Pantheon; session: wayland; file opener: detected
+Ollama executable found: /usr/local/bin/ollama
+Allow Balaji to start a local Ollama server when needed? [y/N] n
+n
+Local Ollama is unavailable. Inference can be configured later.
+Recommended: qwen3:0.6b, Q4_K_M, download 0.49 GiB, context 1024 tokens.
+  1) qwen3:0.6b — 0.49 GiB download; fits current estimate
+  2) qwen3:1.7b — 1.27 GiB download; low available memory
+  3) qwen3:4b — 2.33 GiB download; low available memory
+  4) qwen3:8b — 4.87 GiB download; low available memory
+  5) qwen3:14b — 8.64 GiB download; low available memory
+  6) qwen3:32b — 18.81 GiB download; low available memory
+Choose model number, or Enter for qwen3:0.6b: 
+
+Inference health: unavailable
+Initialize or open the local SQLite database? [y/N] y
+y
+SQLite database health: passed. Local document storage is initialized.
+Speech readiness: whisper ready, piper missing, ffmpeg ready, playback ready
+Use balaji setup --desktop for optional speech and desktop configuration, scope/index commands for approved directories, and mcp commands for integrations.
+Finish setup in limited mode and configure inference later? [y/N] y
+y
+Setup saved. Run balaji chat, balaji doctor or balaji setup to revisit configuration.
+Native desktop readiness: Qt graphical session available
+Speech readiness: whisper=True, piper=False, ffmpeg=True, playback=True
+Speech language [en/hi/mr/auto, Enter to keep]: en
+en
+Microphone device [Enter for current]: 
+
+Installed Piper voice name [Enter for current]: 
+
+Trained local .npz or .onnx wake model [Enter to defer]: 
+
+Test the configured microphone and Whisper model now? [y/N] n
+n
+Play a short local speech diagnostic now? [y/N] n
+n
+Enable Balaji graphical startup at login? [y/N] n
+n
+Configuration saved. Run balaji doctor and balaji start. Speech and wake models must be installed separately with your authorization.

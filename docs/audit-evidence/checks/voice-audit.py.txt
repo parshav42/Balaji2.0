@@ -1,0 +1,112 @@
+import os,sys,json,time,subprocess,tempfile,threading,wave,math,re,statistics
+from pathlib import Path
+from array import array
+import psutil
+from balaji import voice,config,storage
+from balaji.voice_session import VoiceSession,VoiceState,capture,microphone,amplitude,FRAME_BYTES,WakeDetector
+from balaji.inference_types import Cancellation,Cancelled
+root=Path(os.environ['AUDIT_ROOT']); log=root/'voice-results.jsonl'
+def check(name,fn):
+    t=time.monotonic()
+    try:p,d=fn()
+    except Exception as e:p=False;d=f'{type(e).__name__}: {e}'
+    item={'test':name,'passed':bool(p),'detail':d,'elapsed_ms':round((time.monotonic()-t)*1000,2)}
+    print(json.dumps(item,default=str),flush=True)
+    with log.open('a') as fp:fp.write(json.dumps(item,default=str)+'\n')
+storage.init_db()
+def stt():
+    # Synthetic labeled speech is an actual model run, no recognition mocks.
+    expected='what is the current time'
+    with tempfile.TemporaryDirectory(prefix='balaji-qa-') as d:
+        p=Path(d)
+        subprocess.run(['espeak','-v','en-us','-s','135','-w',str(p/'speech.wav'),expected],check=True)
+        voice.convert_audio(p/'speech.wav',p/'converted.wav')
+        peak=[0];stop=threading.Event()
+        def sample():
+            proc=psutil.Process()
+            while not stop.wait(.02):
+                rss=0
+                for child in [proc,*proc.children(recursive=True)]:
+                    try:rss+=child.memory_info().rss
+                    except psutil.Error:pass
+                peak[0]=max(peak[0],rss)
+        th=threading.Thread(target=sample);th.start();t=time.monotonic()
+        try:txt=voice.transcribe(p/'converted.wav',p/'transcript',cancel=Cancellation())
+        finally:stop.set();th.join()
+        latency=time.monotonic()-t
+        heard=re.findall(r'\w+',txt.casefold()); target=expected.split()
+        # Word edit distance.
+        row=list(range(len(heard)+1))
+        for i,a in enumerate(target,1):
+            n=[i]
+            for j,b in enumerate(heard,1):n.append(min(row[j]+1,n[-1]+1,row[j-1]+(a!=b)))
+            row=n
+        wer=row[-1]/len(target)
+        with wave.open(str(p/'converted.wav')) as wav:duration=wav.getnframes()/wav.getframerate()
+        return wer<=.2,{'expected':expected,'transcribed':txt,'WER':wer,'audio_seconds':duration,'stt_seconds':latency,'peak_app_tree_rss_bytes':peak[0]}
+check('actual_english_stt',stt)
+def vad():
+    silent=b'\0'*FRAME_BYTES; loud=array('h',[2000]*(FRAME_BYTES//2)).tobytes()
+    selected=capture(iter([silent]*5+[loud]*8+[silent]*15),Cancellation(),5,350)
+    return bool(selected) and len(selected)<len([silent]*5+[loud]*8+[silent]*15)*FRAME_BYTES and not capture(iter([silent]*15),Cancellation(),2,350),{'selected_bytes':len(selected),'frame_bytes':FRAME_BYTES}
+check('vad_silence',vad)
+def actual_mic():
+    token=Cancellation()
+    t=time.monotonic()
+    # Read device frames only, discard immediately; do not transcribe ambient audio.
+    with microphone(token) as frames:
+        vals=[amplitude(next(frames)) for _ in range(15)]
+    return len(vals)==15,{'frames':len(vals),'elapsed_seconds':time.monotonic()-t,'rms_min':min(vals),'rms_max':max(vals),'raw_retained':False}
+check('stream_microphone_device',actual_mic)
+def push_record():
+    with tempfile.TemporaryDirectory(prefix='balaji-qa-mic-') as d:
+        path=Path(d)/'mic.wav';voice.record_audio(path,2)
+        with wave.open(str(path),'rb') as f:info={'samples':f.getnframes(),'rate':f.getframerate(),'channels':f.getnchannels()}
+    return not path.exists() and info['samples']>0,info
+check('push_to_talk_record_device',push_record)
+def tts():
+    with tempfile.TemporaryDirectory(prefix='balaji-qa-tts-') as d:
+        p=Path(d)/'speech.wav';voice.synthesize('Balaji audit output test',p,cancel=Cancellation())
+        with wave.open(str(p),'rb') as wav:info={'frames':wav.getnframes(),'rate':wav.getframerate()}
+    return info['frames']>0,info
+check('tts_piper',tts)
+def playback_interrupt():
+    # Use a controlled silent WAV to exercise the actual aplay subprocess and cancellation.
+    with tempfile.TemporaryDirectory(prefix='balaji-qa-play-') as d:
+        p=Path(d)/'silent.wav'
+        with wave.open(str(p),'wb') as w:w.setnchannels(2);w.setsampwidth(2);w.setframerate(44100);w.writeframes(b'\0'*(44100*4*8))
+        tok=Cancellation();out=[]
+        def run():
+            try:voice.execute(['aplay','-q',str(p)],label='Audit playback',cancel=tok);out.append('completed')
+            except Exception as e:out.append(type(e).__name__+': '+str(e))
+        th=threading.Thread(target=run);th.start();time.sleep(.4)
+        t=time.monotonic();tok.cancel();th.join(3);ms=(time.monotonic()-t)*1000
+        return not th.is_alive() and out and out[0].startswith('Cancelled'),{'state':out,'interrupt_ms':ms,'children':len(psutil.Process().children())}
+check('actual_playback_process_interrupt',playback_interrupt)
+def missing_mic():
+    s=config.load_settings();orig=s.microphone;s.microphone='balaji-qa-device-does-not-exist';config.save_settings(s)
+    try:
+        try:
+            with microphone(Cancellation()) as f:next(f)
+            return False,'invalid microphone accepted'
+        except Exception as e:return True,str(e)
+    finally:s.microphone=orig;config.save_settings(s)
+check('invalid_mic_error',missing_mic)
+def mute():
+    s=VoiceSession(lambda *_:None,lambda *_:False);s.muted=True
+    answer=s.run('what time is it')
+    return s.status==VoiceState.MUTED,{'state':s.status.value,'answer':answer}
+check('voice_muted',mute)
+def wake():
+    s=VoiceSession(lambda *_:None,lambda *_:False)
+    answer=s.run(wake=True)
+    return s.status==VoiceState.COMPLETED,{'state':s.status.value,'answer':answer}
+check('wake_without_configured_model',wake)
+def multilingual():
+    s=config.load_settings();s.voice_language='hi';config.save_settings(s)
+    try:
+        voice.transcribe(Path('/tmp/unused-sample.wav'),Path('/tmp/unused-qa-transcript'),cancel=Cancellation())
+        return False,'English-only model accepted Hindi'
+    except Exception as e:return False,str(e)
+    finally:s.voice_language='en';config.save_settings(s)
+check('hindi_model',multilingual)

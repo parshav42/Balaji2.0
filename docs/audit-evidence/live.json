@@ -1,0 +1,42 @@
+{
+  "profile": "4 GB",
+  "available_ram_bytes": 1535549440,
+  "swap_used_bytes": 2583093248,
+  "balaji_initial_rss_bytes": 38965248,
+  "generation": {
+    "model": "qwen3:0.6b",
+    "fallback_notice": null,
+    "time_to_first_token_seconds": 2.581293764998918,
+    "wall_generation_seconds": 2.7458589099987876,
+    "provider_stats": {
+      "load_seconds": 2.363432847,
+      "prompt_tokens": 28,
+      "output_tokens": 8,
+      "eval_seconds": 0.220785,
+      "total_seconds": 2.720000876
+    },
+    "tokens_per_second": 36.23434563036438
+  },
+  "status": "completed",
+  "cancellation": {
+    "status": "client cancelled",
+    "cancellation_latency_seconds": 0.0022334850000333972,
+    "server_stopped_confirmed": false
+  },
+  "recovery_generation": {
+    "model": "qwen3:0.6b",
+    "fallback_notice": null,
+    "time_to_first_token_seconds": 1.6850900019999244,
+    "wall_generation_seconds": 1.8881424440005503,
+    "provider_stats": {
+      "load_seconds": 1.538996358,
+      "prompt_tokens": 28,
+      "output_tokens": 8,
+      "eval_seconds": 0.204169,
+      "total_seconds": 1.838751908
+    },
+    "tokens_per_second": 39.18322566109449
+  },
+  "balaji_peak_rss_bytes": 40333312,
+  "ollama_runner_peak_rss_bytes": null
+}

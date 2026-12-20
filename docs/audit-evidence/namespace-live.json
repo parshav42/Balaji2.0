@@ -1,0 +1,11 @@
+{
+  "profile": "4 GB",
+  "available_ram_bytes": 1516113920,
+  "swap_used_bytes": 2581774336,
+  "balaji_initial_rss_bytes": 38768640,
+  "status": "unavailable",
+  "code": "model_unavailable",
+  "detail": "Local model qwen3:0.6b has an unexpected manifest digest. Run balaji setup.",
+  "balaji_peak_rss_bytes": 39931904,
+  "ollama_runner_peak_rss_bytes": null
+}

@@ -1,0 +1,36 @@
+#!/bin/bash
+set -u
+ip link set lo up
+printf 'Network namespace interfaces:\n'
+ip -brief address
+printf 'Network routes:\n'
+ip route
+export OLLAMA_MODELS="$AUDIT_ROOT/isolated-models" OLLAMA_HOST=127.0.0.1:11436 OLLAMA_NO_CLOUD=1 OLLAMA_NOPRUNE=1 OLLAMA_KEEP_ALIVE=0
+export BALAJI_OLLAMA_URL=http://127.0.0.1:11436 BALAJI_HOME="$AUDIT_ROOT/namespace-home" BALAJI_MODEL=qwen3:0.6b
+ollama serve > "$AUDIT_ROOT/namespace-ollama.log" 2>&1 &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null; wait "$server_pid" 2>/dev/null' EXIT
+for n in $(seq 1 50); do
+ if curl --noproxy '*' --silent --fail http://127.0.0.1:11436/api/tags > "$AUDIT_ROOT/namespace-tags.json"; then break; fi
+ sleep .2
+done
+"$AUDIT_ROOT/wheel-env/bin/balaji" benchmark --cancel > "$AUDIT_ROOT/namespace-live.json" 2> "$AUDIT_ROOT/namespace-live.err"
+cat "$AUDIT_ROOT/namespace-live.json"
+BALAJI_EMBED_MODEL=nomic-embed-text:latest "$AUDIT_ROOT/wheel-env/bin/python" - <<'PY'
+from balaji import config,storage,agent,rag,inference
+import time,json
+storage.init_db()
+print("Offline deterministic:",agent.ask('/time','offline')['answer'])
+print("Offline memory:",agent.ask('/remember namespace synthetic fact','offline',approval=lambda *_:True)['answer'])
+print("Offline memory retrieval:",agent.ask('/memory namespace','offline')['answer'])
+try:
+    t=time.monotonic()
+    embedded=inference.embed('red apple fruit')
+    print("Actual embedding:",json.dumps({'dimensions':len(embedded),'latency_seconds':time.monotonic()-t}))
+    rag.ingest_bytes('fruit.txt',b'Apples are edible fruits, red green varieties.')
+    rag.ingest_bytes('engine.txt',b'A gasoline engine powers a car.')
+    hits=rag.retrieve('fruit from an orchard',semantic=True)
+    print('Semantic retrieval:',json.dumps(hits))
+except Exception as e:
+    print('Embedding failure:',type(e).__name__,str(e))
+PY

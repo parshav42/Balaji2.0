@@ -122,7 +122,9 @@ def test_split_frames_invalid_or_truncated_stream(loopback, broken):
     assert active_workload() is None
 
 
-def test_context_overflow_prevents_provider_load(loopback):
+def test_context_overflow_prevents_provider_load(loopback, monkeypatch):
+    # Phase 3 sends only relevant tool schemas; use a genuinely overflowing context.
+    monkeypatch.setattr(config, "CONTEXT_LENGTH", 1024)
     with pytest.raises(ContextOverflow):
         agent.ask("x" * 4000, "overflow")
     assert not loopback.requests

@@ -31,3 +31,8 @@ One Balaji generation, embedding or speech model workload is admitted at a time 
 Keyword document search and local SQLite reads remain available without the model slot. Optional embeddings use the same gate; keyword retrieval remains the fallback when embeddings are temporarily unavailable. Speech processes use the gate only while the heavyweight recognition or synthesis subprocess runs.
 
 The context estimator uses approximately one token per three UTF-8 JSON bytes plus message and tool wrapper allowances. Tokenization is model-specific, so estimates are provisional. Required system/current-turn content and complete tool-call/result groups are preserved; older complete groups and optional reference passages are selected within the remaining budget.
+
+
+## Phase 3 tool resources
+
+Native deterministic tools run with two bounded worker slots and fresh physical-memory checks for declared costs. The profile's OS reserve applies before admission. MCP connections are created lazily, capped at two live peers with one active operation per peer, and close when idle for 60 seconds. Discovery, deadlines and output sizes are bounded. Optional MCP protocol and credential libraries load on demand. Native and MCP execution remains independent of model generation; document embeddings continue to use the existing heavy-work gate when enabled. See [Phase 3 benchmark results](benchmark-results.md).

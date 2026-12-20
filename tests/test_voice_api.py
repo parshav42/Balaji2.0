@@ -9,7 +9,6 @@ import server
 import voice
 from balaji import inference, voice_api
 
-
 WAV_HEADER = b"RIFF\x24\x00\x00\x00WAVE"
 
 

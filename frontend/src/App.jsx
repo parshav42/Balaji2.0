@@ -1,3 +1,4 @@
+import ToolsPanel from "./ToolsPanel";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -12,6 +13,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Wrench,
   X,
 } from "lucide-react";
 
@@ -34,6 +36,12 @@ const suggestions = [
 ];
 
 function App() {
+  const [view, setView] = useState("chat");
+  const [authenticated, setAuthenticated] = useState(null);
+  const [loginToken, setLoginToken] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [pending, setPending] = useState(null);
   const [messages, setMessages] = useState([]);
   const [modelStatus, setModelStatus] = useState(null);
   const [input, setInput] = useState("");
@@ -50,7 +58,26 @@ function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
+  async function login(token) {
+    const response = await fetch("/api/auth", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({token}) });
+    if (!response.ok) throw new Error("Invalid local operator token");
+    setAuthenticated(true);
+    setLoginToken("");
+    setLoginError("");
+  }
+
   useEffect(() => {
+    const fragment = new URLSearchParams(location.hash.slice(1)).get("balaji-token");
+    if (fragment) {
+      history.replaceState(null, "", location.pathname + location.search);
+      login(fragment).catch(error => {setLoginError(error.message); setAuthenticated(false);});
+    } else {
+      fetch("/api/auth/status").then(response => response.json()).then(data => setAuthenticated(data.authenticated)).catch(() => setAuthenticated(false));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
     const controller = new AbortController();
     fetch("/api/status", { signal: controller.signal })
       .then(response => {
@@ -60,7 +87,7 @@ function App() {
       .then(setModelStatus)
       .catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [authenticated]);
 
   const modelName = modelStatus?.model || "Local model";
   const modelAvailable = modelStatus?.available === true;
@@ -72,6 +99,9 @@ function App() {
     chatRequestRef.current = null;
     setIsLoading(false);
     setMessages([]);
+    setView("chat");
+    setPending(null);
+    setSessionId(crypto.randomUUID());
     setInput("");
     setError("");
     setSidebarOpen(false);
@@ -81,7 +111,7 @@ function App() {
   async function sendMessage(event) {
     event?.preventDefault();
     const content = input.trim();
-    if (!content || chatRequestRef.current) return;
+    if (!content || chatRequestRef.current || pending || isLoading) return;
     const controller = new AbortController();
     chatRequestRef.current = controller;
 
@@ -96,19 +126,20 @@ function App() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: nextMessages }),
+        body: JSON.stringify({ message: content, session_id: sessionId }),
         signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.detail || "The assistant couldn't answer. Please try again.");
       }
-      if (typeof data.reply !== "string" || !data.reply.trim()) {
+      if (typeof data.answer !== "string" || !data.answer.trim()) {
         throw new Error("The assistant returned an empty reply. Please try again.");
       }
       if (chatRequestRef.current !== controller) return;
       if (controller.signal.aborted) throw new DOMException("Request stopped", "AbortError");
-      setMessages([...nextMessages, { role: "assistant", content: data.reply }]);
+      setMessages([...nextMessages, { role: "assistant", content: data.answer }]);
+      setPending(data.pending_approval);
     } catch (requestError) {
       if (chatRequestRef.current !== controller) return;
       setMessages(messages);
@@ -122,6 +153,34 @@ function App() {
         chatRequestRef.current = null;
         setIsLoading(false);
         textareaRef.current?.focus();
+      }
+    }
+  }
+
+  async function decideApproval(approved) {
+    if (!pending || isLoading) return;
+    const token = pending.id;
+    const session = sessionId;
+    const controller = new AbortController();
+    chatRequestRef.current = controller;
+    setIsLoading(true);
+    try {
+      const response = await fetch(`/api/approvals/${token}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved, session_id: session }), signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Approval unavailable");
+      if (chatRequestRef.current === controller) {
+        setMessages(previous => [...previous, { role: "assistant", content: data.result }]);
+        setPending(null);
+      }
+    } catch (failure) {
+      if (chatRequestRef.current === controller) setError(controller.signal.aborted ? "Execution stopped." : failure.message);
+    } finally {
+      if (chatRequestRef.current === controller) {
+        chatRequestRef.current = null;
+        setIsLoading(false);
       }
     }
   }
@@ -142,6 +201,11 @@ function App() {
       setError("Couldn't copy the reply. Check your browser clipboard permissions.");
     }
   }
+
+  if (authenticated !== true) return <main className="main-panel" style={{display:"grid",placeItems:"center"}}><form className="tools-card" style={{width:"min(400px,90vw)"}} onSubmit={event => {event.preventDefault(); login(loginToken).catch(error => setLoginError(error.message));}}>
+    <h2>Local dashboard sign-in</h2><p>Enter the token from your Balaji application data directory.</p><label>Local token<input type="password" value={loginToken} onChange={event => setLoginToken(event.target.value)} autoComplete="off" required /></label>
+    <button className="send-button" style={{width:"auto",padding:"0 16px"}}>Sign in</button>{loginError && <p role="alert">{loginError}</p>}
+  </form></main>;
 
   return (
     <div className="app-shell">
@@ -175,10 +239,11 @@ function App() {
 
         <div className="sidebar-section">
           <p className="section-label">YOUR SPACE</p>
-          <button className="nav-item">
+          <button className="nav-item" onClick={() => setView("chat")}>
             <MessageSquareText size={17} />
             <span>Chat</span>
           </button>
+          <button className="nav-item tools-nav" onClick={() => { setView("tools"); setSidebarOpen(false); }}><Wrench size={17} /><span>Tools & activity</span></button>
         </div>
 
         <div className="recent-section">
@@ -215,7 +280,7 @@ function App() {
             </button>
             <span className="breadcrumb">Workspace</span>
             <span className="breadcrumb-divider">/</span>
-            <span className="breadcrumb-current">Chat</span>
+            <span className="breadcrumb-current">{view === "tools" ? "Tools" : "Chat"}</span>
           </div>
           <div className="model-wrap">
             <button
@@ -247,6 +312,12 @@ function App() {
           </div>
         </header>
 
+        {view === "tools" ? <ToolsPanel sessionId={sessionId} onApproval={(id, result) => {
+          if (pending?.id === id) {
+            setPending(null);
+            setMessages(previous => [...previous, { role: "assistant", content: result }]);
+          }
+        }} /> : <>
         <section className={`conversation ${messages.length ? "conversation-active" : ""}`}>
           {messages.length === 0 ? (
             <div className="welcome">
@@ -328,6 +399,11 @@ function App() {
               <button aria-label="Dismiss error" onClick={() => setError("")}><X size={15} /></button>
             </div>
           )}
+          {pending && <section className="tools-card"><h2>Approval required</h2><p>{pending.tool_name} · {pending.destination}</p>
+            <pre>{JSON.stringify(pending.arguments, null, 2)}</pre><div className="tool-actions">
+              <button disabled={isLoading} onClick={() => decideApproval(false)}>Deny</button>
+              <button disabled={isLoading} onClick={() => decideApproval(true)}>Approve once</button>
+            </div></section>}
           <form className="composer" onSubmit={sendMessage}>
             <textarea
               ref={textareaRef}
@@ -341,13 +417,13 @@ function App() {
               placeholder="Message Balaji..."
               rows={1}
               aria-label="Message Balaji"
-              disabled={isLoading}
+              disabled={isLoading || Boolean(pending)}
             />
             <div className="composer-bottom">
               <div className="composer-hint"><Mic size={14} /><span>Just start with a thought</span></div>
               <div className="composer-actions">
                 <span className="enter-hint">↵ to send</span>
-                <button className="send-button" type={isLoading ? "button" : "submit"} disabled={!isLoading && !input.trim()}
+                <button className="send-button" type={isLoading ? "button" : "submit"} disabled={!isLoading && (!input.trim() || Boolean(pending))}
                         aria-label={isLoading ? "Stop generation" : "Send message"}
                         onClick={isLoading ? () => chatRequestRef.current?.abort() : undefined}>
                   {isLoading ? <X size={18} /> : <ArrowUp size={18} strokeWidth={2.3} />}
@@ -357,6 +433,7 @@ function App() {
           </form>
           <p className="disclaimer">Balaji can make mistakes. Double-check anything important.</p>
         </div>
+        </>}
       </main>
     </div>
   );

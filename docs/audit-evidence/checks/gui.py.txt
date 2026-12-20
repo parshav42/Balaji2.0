@@ -1,0 +1,78 @@
+import os,sys,time,json,threading,statistics,math
+from pathlib import Path
+import psutil
+from PySide6.QtCore import Qt,QTimer,QEventLoop
+from PySide6.QtWidgets import QApplication,QWidget,QLineEdit,QVBoxLayout,QPushButton,QSystemTrayIcon
+from balaji import config,storage
+from balaji.desktop import Orb, Controller
+from balaji.voice_session import VoiceState
+from balaji.capabilities import load
+root=Path(os.environ['AUDIT_ROOT'])
+platform=os.environ.get('QT_QPA_PLATFORM','default')
+images=root/f'orb-{platform}';images.mkdir(exist_ok=True)
+app=QApplication(['Balaji audit']);app.setQuitOnLastWindowClosed(False)
+def wait(ms):
+    loop=QEventLoop();QTimer.singleShot(ms,loop.quit);loop.exec()
+def check(name,fn):
+    t=time.monotonic()
+    try:p,d=fn()
+    except Exception as e:p=False;d=f'{type(e).__name__}: {e}'
+    row=dict(test=name,passed=bool(p),detail=d,elapsed_ms=round((time.monotonic()-t)*1000,2),platform=app.platformName())
+    print(json.dumps(row,default=str),flush=True)
+    with (root/'gui-results.jsonl').open('a') as f:f.write(json.dumps(row,default=str)+'\n')
+settings=config.load_settings();settings.setup_complete=True;config.save_settings(settings);storage.init_db();load()
+active=QWidget();active.setWindowTitle('Balaji QA temporary focus target');layout=QVBoxLayout(active);line=QLineEdit('synthetic focus target');layout.addWidget(line);active.resize(320,75);active.show();active.activateWindow();line.setFocus();wait(600)
+orb=Orb()
+check('gui_init',lambda:(not orb.isVisible() and orb.width()==54 and orb.height()==54,{'platform':app.platformName(),'size':[orb.width(),orb.height()],'screens':[{'size':[x.geometry().width(),x.geometry().height()],'dpr':x.devicePixelRatio()} for x in app.screens()],'tray_available':QSystemTrayIcon.isSystemTrayAvailable(),'focus_target_active':active.isActiveWindow()}))
+before=active.isActiveWindow();focus_before=app.focusWidget()==line
+for state in VoiceState:
+    def state_show(state=state):
+        orb.set_state(state);wait(120)
+        shown=orb.isVisible()
+        should=state not in {VoiceState.IDLE,VoiceState.MUTED}
+        if shown:
+            pix=orb.grab();img=pix.toImage();pix.save(str(images/f'{state.value}.png'));corner=img.pixelColor(0,0).alpha();center=img.pixelColor(img.width()//2,img.height()//2).alpha()
+        else:corner=center=None
+        return shown==should and (not shown or (corner==0 and center>200)),{'state':state.value,'visible':shown,'timer':orb.timer.isActive(),'size':[orb.width(),orb.height()],'corner_alpha':corner,'center_alpha':center,'accessible':orb.accessibleName(),'pos':[orb.x(),orb.y()]}
+    check('orb_state_'+state.value,state_show)
+orb.set_state(VoiceState.LISTENING);wait(100)
+check('focus_retention',lambda:(before and focus_before and active.isActiveWindow() and app.focusWidget()==line,{'before_active':before,'before_text_focus':focus_before,'after_active':active.isActiveWindow(),'after_text_focus':app.focusWidget()==line,'orb_active':orb.isActiveWindow()}))
+check('orb_flags',lambda:(bool(orb.windowFlags()&Qt.WindowType.FramelessWindowHint) and bool(orb.windowFlags()&Qt.WindowType.WindowDoesNotAcceptFocus) and orb.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground),{'window_flags':int(orb.windowFlags()),'transparent':orb.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground),'window_only_orb_and_scratch':sum(w.isVisible() for w in app.topLevelWidgets())}))
+check('orb_position',lambda:(orb.y()>orb.screen().availableGeometry().height()*.6,{'qt_position':[orb.x(),orb.y()],'available_geometry':[orb.screen().availableGeometry().x(),orb.screen().availableGeometry().y(),orb.screen().availableGeometry().width(),orb.screen().availableGeometry().height()]}))
+def anim():
+    tick=[0]
+    orb.timer.timeout.connect(lambda:tick.__setitem__(0,tick[0]+1))
+    orb.set_state(VoiceState.LISTENING);wait(1000);count=tick[0]
+    orb.set_state(VoiceState.IDLE);wait(300)
+    return 25<=count<=65 and tick[0]==count,{'timer_ticks_one_second':count,'hidden_no_ticks':tick[0]==count}
+check('orb_animation',anim)
+def latency():
+    samples=[]
+    for i in range(20):
+        orb.set_state(VoiceState.IDLE);app.processEvents()
+        t=time.monotonic();orb.set_state(VoiceState.LISTENING);app.processEvents();samples.append((time.monotonic()-t)*1000)
+    orb.set_state(VoiceState.IDLE)
+    return True,{'median_ms':statistics.median(samples),'p95_ms':sorted(samples)[math.ceil(len(samples)*.95)-1],'n':len(samples),'scope':'show/event processing, not compositor presentation'}
+check('orb_show_latency',latency)
+orb.close()
+if platform=='wayland':
+    c=Controller(app)
+    events=[]
+    c.changed.connect(lambda st:events.append(st.value))
+    def turn():
+        c.begin('/task GUI audit controlled task')
+        deadline=time.monotonic()+10
+        while c.pending is None and time.monotonic()<deadline:wait(50)
+        if c.pending is None:return False,{'events':events,'last':c.last_result}
+        names=[b.text() for b in c.pending.findChildren(QPushButton)]
+        for b in c.pending.findChildren(QPushButton):
+            if b.text()=='Allow once':b.click();break
+        deadline=time.monotonic()+12
+        while c.worker is not None and time.monotonic()<deadline:wait(50)
+        wait(config.load_settings().orb_hide_ms+300)
+        rows=storage.tasks()
+        return 'Allow once' in names and any(x['description']=='GUI audit controlled task' for x in rows) and not c.orb.isVisible(),{'buttons':names,'events':events,'task_exists':any(x['description']=='GUI audit controlled task' for x in rows),'orb_hidden':not c.orb.isVisible(),'last_result':c.last_result,'shortcut':c.shortcut_status}
+    check('gui_real_approval_and_dismiss',turn)
+    c.shutdown(); wait(100);c.scheduler_worker.join(timeout=3)
+active.close()
+print('GUI test complete',flush=True)

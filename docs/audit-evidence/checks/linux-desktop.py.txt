@@ -1,0 +1,68 @@
+import sys,os,time,json,subprocess,signal
+from pathlib import Path
+import psutil
+from balaji import config,storage,agent
+from balaji.capabilities import load,scopedfs
+from balaji.mcp import dispatcher,state
+root=Path(os.environ['AUDIT_ROOT']);log=root/'linux-results.jsonl'
+def check(name,fn):
+    t=time.monotonic()
+    try:p,d=fn()
+    except Exception as e:p=False;d=f'{type(e).__name__}: {e}'
+    item={'test':name,'passed':bool(p),'detail':d,'elapsed_ms':round((time.monotonic()-t)*1000,2)}
+    print(json.dumps(item,default=str),flush=True);log.open('a').write(json.dumps(item,default=str)+'\n')
+storage.init_db();load()
+def call(n,a=None):return dispatcher.invoke(n,a or {},state.local_caller('linux-audit'),approval=lambda *_:True)
+def summary(r):return {'status':r.status,'state':r.state,'verification':r.verification,'text':r.text,'data':r.data}
+def fixture_launch():
+    r=call('linux__open_application',{'application':'balaji-qa-fixture.desktop'})
+    deadline=time.monotonic()+6
+    while not (root/'gtk.pid').exists() and time.monotonic()<deadline:time.sleep(.1)
+    return r.ok and (root/'gtk.pid').exists(),summary(r)
+check('actual_xdg_launch_fixture',fixture_launch)
+def ins():
+    r=call('linux__inspect_desktop',{})
+    matches=[x for x in (r.data or {}).get('elements',[]) if any(y in x['name'] for y in ('Balaji QA fixture','QA entry','QA audit button'))]
+    return r,matches
+def inspect():
+    r,matches=ins()
+    return bool(matches),{'status':r.status,'fixture_elements':matches,'total_elements':len((r.data or {}).get('elements',[])),'error':r.text if not r.ok else None}
+check('actual_atspi_inspect',inspect)
+def action(kind,target_name,extra=None,observe=lambda r:r.ok):
+    r,items=ins();matched=[x for x in items if x['name']==target_name]
+    if not matched:return False,{'status':r.status,'target_missing':target_name,'fixture_elements':items}
+    x=matched[0];res=call(kind,{'id':x['id'],'name':x['name'],**(extra or {})})
+    time.sleep(.2)
+    return res.ok and observe(res),summary(res)
+try:
+    check('atspi_enter_text',lambda:action('linux__enter_text','QA entry',{'text':'QA authorized value'},lambda r:(root/'entry.marker').exists() and (root/'entry.marker').read_text()=='QA authorized value'))
+    check('atspi_read',lambda:action('linux__read_element','QA entry',observe=lambda r:'QA authorized value' in r.text))
+    check('atspi_click',lambda:action('linux__click_element','QA audit button',observe=lambda r:(root/'clicked.marker').exists() and (root/'clicked.marker').read_text()=='QA authorized value'))
+    check('atspi_focus',lambda:action('linux__switch_window','Balaji QA fixture window'))
+    # No access to existing clipboard content; check missing helper by synthetic copy only if absent.
+    import shutil
+    if not shutil.which('wl-copy'):
+        check('wayland_clipboard_copy',lambda:(lambda r:(r.ok,summary(r)))(call('linux__copy_text',{'text':'synthetic audit content'})))
+    # Open only a directory created for this audit. No personal directory accessed.
+    folder=root/'folder-open-test';folder.mkdir(exist_ok=True);scopedfs.approve_root(str(folder))
+    def open_folder():
+        r=call('linux__open_folder',{'path':str(folder)})
+        time.sleep(.5);return r.ok,summary(r)
+    check('folder_open_request',open_folder)
+    # Requested actual VS Code launch, ensure no personal document contents are inspected.
+    def vscode():
+        def counts():
+            return sum(1 for p in psutil.process_iter(['name']) if p.info['name'] in ('code','code-insiders'))
+        before=counts()
+        r=agent.ask('open VS Code','vscode',approval=lambda name,args: 'open_application' in name or 'open application' in name)
+        time.sleep(2)
+        after=counts()
+        return bool(after and ('accepted launch' in r.get('answer','') or 'Opened' in r.get('answer',''))),{'answer':r,'code_processes_before':before,'after':after}
+    check('scenario_vscode',vscode)
+finally:
+    if (root/'gtk.pid').exists():
+        pid=int((root/'gtk.pid').read_text())
+        try:
+            proc=psutil.Process(pid)
+            if 'gtk-fixture.py' in ' '.join(proc.cmdline()):proc.terminate();proc.wait(3)
+        except (psutil.Error,ProcessLookupError):pass

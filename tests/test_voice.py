@@ -1,7 +1,9 @@
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
+
 import pytest
+
 import voice
 
 
@@ -14,10 +16,9 @@ def test_recording_duration_bounds():
 def test_missing_whisper_files():
     with tempfile.TemporaryDirectory() as d:
         root=Path(d)
-        with patch.object(voice,'WHISPER_MODEL',root/'missing.bin'):
-            with patch.object(voice,'WHISPER_BIN',root/'missing-cli'):
-                with pytest.raises(voice.VoiceSetupError):
-                    voice.transcribe(root/'audio.wav',root/'out')
+        with (patch.object(voice, 'WHISPER_MODEL', root/'missing.bin'),
+              patch.object(voice, 'WHISPER_BIN', root/'missing-cli'), pytest.raises(voice.VoiceSetupError)):
+            voice.transcribe(root/'audio.wav', root/'out')
 
 
 def test_empty_speech_skips_synthesis():

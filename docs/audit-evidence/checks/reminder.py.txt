@@ -1,0 +1,25 @@
+import os,subprocess,sys,time,json
+from pathlib import Path
+from datetime import datetime,timedelta
+from balaji import scheduler,storage,config
+storage.init_db()
+due=datetime.now(scheduler.local_zone())+timedelta(seconds=120)
+b=Path(sys.executable).with_name('balaji')
+env=dict(os.environ)
+cmd=[str(b),'schedule','add','Audit reminder: study','--at',due.isoformat()]
+r=subprocess.run(cmd,input='y\n',text=True,capture_output=True,env=env)
+print(json.dumps({'command':cmd[1:],'code':r.returncode,'stdout':r.stdout,'stderr':r.stderr,'scheduled':due.isoformat()}),flush=True)
+p=subprocess.Popen([str(b),'schedule','service'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env)
+try:
+  end=time.monotonic()+132
+  while time.monotonic()<end:
+    h=scheduler.history()
+    if h:
+      print(json.dumps({'history':h,'now':datetime.now(scheduler.local_zone()).isoformat()}),flush=True);break
+    time.sleep(1)
+  else:print('FAIL reminder did not trigger',flush=True)
+finally:
+  p.terminate()
+  try:out,err=p.communicate(timeout=5)
+  except subprocess.TimeoutExpired:p.kill();out,err=p.communicate()
+  print(json.dumps({'service_code':p.returncode,'stdout':out,'stderr':err}),flush=True)

@@ -1,5 +1,6 @@
 """Compatibility entry point for the original Linux voice interface."""
 import sys
+
 from balaji import voice as implementation
 
 if __name__ == "__main__":

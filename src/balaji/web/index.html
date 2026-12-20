@@ -67,6 +67,10 @@
     @keyframes pulse{to{box-shadow:0 0 15px #62d7e7ab}}
     @keyframes speaking{to{transform:scaleY(1)}}
     @media(prefers-reduced-motion:reduce){.console *, .console *::before{animation:none!important;transition:none!important}}
+    #tool-dialog{width:min(880px,94vw);max-height:90vh;overflow:auto;background:#141f30;color:#e8eef6;border:1px solid #253952;border-radius:15px;padding:20px}
+    #tool-dialog::backdrop{background:#07101bbb}.tool-manager-row{display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid #253952;padding:10px 0;overflow-wrap:anywhere;font-size:13px}
+    #tool-dialog select,#tool-dialog textarea{max-width:100%;background:#111a29;color:#e8eef6;border:1px solid #253952;border-radius:6px;padding:7px;font:inherit}
+    #tool-dialog button{padding:6px 9px;font-size:13px}#tool-dialog h3{margin-top:18px}#tool-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
     @media(max-width:760px){
       .app{display:flex;flex-direction:column;min-height:100dvh}
       aside{padding:12px;gap:8px}
@@ -89,11 +93,12 @@
   <div><span class="pill">● Local · Private by default</span></div>
   <button id="resources-toggle" type="button" aria-expanded="false" aria-controls="resources">Tasks, memories &amp; documents</button>
   <div id="resources">
-  <div class="box"><h3>Upload knowledge</h3><div class="sub">Text / Markdown / PDF · Max 5MB</div><input id="document" class="upload" type="file" accept=".txt,.md,.pdf"><div id="documents" style="margin-top:10px">No documents</div></div>
+  <div class="box"><h3>Upload knowledge</h3><div class="sub">Text / Office / PDF / code · Max 5MB</div><input id="document" class="upload" type="file" accept=".txt,.md,.pdf,.docx,.xlsx,.csv,.py,.js,.ts,.json,.yaml,.toml,.html,.css,.c,.cpp,.java,.rs,.go,.sql"><div id="documents" style="margin-top:10px">No documents</div></div>
   <div class="box"><h3>Tasks</h3><div id="tasks">No tasks yet</div></div>
   <div class="box"><h3>Memories</h3><div id="memories">No memories yet</div></div>
   <button id="refresh">Refresh information</button>
   </div>
+  <button id="tools-open" type="button">Tools &amp; activity</button>
   <div class="sidebar-note" style="margin-top:auto" class="sub">No cloud LLM bill · Keep API private</div>
 </aside>
 <main>
@@ -130,5 +135,24 @@
   </section>
   <footer>Localhost-only demo · Ollama runs on your machine · Never store passwords or sensitive secrets in memory</footer>
 </main></div>
+<dialog id="auth-dialog" style="width:min(430px,92vw);padding:20px;background:#141f30;border:1px solid #253952;border-radius:15px;color:#e8eef6">
+  <h2>Local dashboard sign-in</h2>
+  <p style="font-size:13px;margin:12px 0">Use the owner-only token from your Balaji application data directory.</p>
+  <form id="auth-form"><label for="auth-token">Local token</label><input id="auth-token" type="password" required autocomplete="off" style="width:100%;margin:8px 0;padding:8px"> <button type="submit">Sign in</button></form>
+  <output id="auth-error" role="alert"></output>
+</dialog>
+<dialog id="tool-dialog" aria-labelledby="tools-title">
+  <div class="heading"><h2 id="tools-title">Tools &amp; activity</h2><button id="tools-close">Close</button></div>
+  <output id="tools-feedback" role="status"></output>
+  <h3>Registry and permissions</h3><div id="tools-registry"></div>
+  <h3>MCP servers</h3><div id="tools-servers"></div>
+  <h3>Run a tool</h3>
+  <form id="tool-run"><label for="tool-select">Tool</label> <select required id="tool-select"></select>
+    <label for="tool-args">Arguments (JSON)</label><textarea id="tool-args" rows="3" style="width:100%">{}</textarea>
+    <button type="submit">Run</button></form>
+  <pre id="tools-result" aria-live="polite"></pre>
+  <h3>Execution history</h3><div id="tools-history"></div>
+  <h3>Audit log</h3><div id="tools-audit"></div>
+</dialog>
 <script src="/dashboard.js" defer></script>
 </body></html>

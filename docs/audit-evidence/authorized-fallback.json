@@ -1,0 +1,23 @@
+{
+  "profile": "4 GB",
+  "available_ram_bytes": 1425899520,
+  "swap_used_bytes": 2538659840,
+  "balaji_initial_rss_bytes": 39276544,
+  "generation": {
+    "model": "qwen3:0.6b",
+    "fallback_notice": "qwen3:4b cannot safely fit with 1.33 GiB RAM available (384 MiB OS reserve). Close other apps or select a smaller installed model. Using authorized local fallback qwen3:0.6b for this turn (saved preference: qwen3:4b).",
+    "time_to_first_token_seconds": 1.766386760999012,
+    "wall_generation_seconds": 1.9712010049988749,
+    "provider_stats": {
+      "load_seconds": 1.288445992,
+      "prompt_tokens": 28,
+      "output_tokens": 7,
+      "eval_seconds": 0.204574,
+      "total_seconds": 1.961355269
+    },
+    "tokens_per_second": 34.217446987398205
+  },
+  "status": "completed",
+  "balaji_peak_rss_bytes": 40611840,
+  "ollama_runner_peak_rss_bytes": null
+}

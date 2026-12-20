@@ -1,0 +1,11 @@
+{
+  "profile": "4 GB",
+  "available_ram_bytes": 1423593472,
+  "swap_used_bytes": 2546950144,
+  "balaji_initial_rss_bytes": 38948864,
+  "status": "unavailable",
+  "code": "insufficient_resources",
+  "detail": "qwen3:4b cannot safely fit with 1.33 GiB RAM available (384 MiB OS reserve). Close other apps or select a smaller installed model.",
+  "balaji_peak_rss_bytes": 40083456,
+  "ollama_runner_peak_rss_bytes": null
+}

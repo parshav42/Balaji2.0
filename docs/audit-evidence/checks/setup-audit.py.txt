@@ -1,0 +1,22 @@
+import pexpect, os,sys,json
+from pathlib import Path
+root=Path(os.environ['AUDIT_ROOT'])
+exe=root/'wheel-env/bin/balaji'
+env=dict(os.environ)
+env['BALAJI_HOME']=str(root/'setup-home');env['XDG_CONFIG_HOME']=str(root/'setup-xdg')
+env['BALAJI_OLLAMA_URL']='http://127.0.0.1:1'
+with open(root/'setup-session.log','w') as log:
+    child=pexpect.spawn(str(exe),['setup','--desktop'],env=env,encoding='utf-8',timeout=45)
+    child.logfile=log
+    rules=[('Contact GitHub','n'),('Allow Balaji to start','n'),('Choose model number',''),('Download .*official registry','n'),('Check internet connectivity','n'),('Run a short local inference','n'),('Initialize or open the local SQLite database','y'),('Finish setup in limited mode','y'),('Speech language','en'),('Microphone device',''),('Installed Piper voice name',''),('Trained local',''),('Test the configured microphone','n'),('Play a short local speech','n'),('Enable Balaji graphical startup','n')]
+    try:
+        while True:
+            i=child.expect([p for p,_ in rules]+[pexpect.EOF,pexpect.TIMEOUT])
+            if i==len(rules):break
+            if i==len(rules)+1:print('setup timeout');child.terminate(force=True);break
+            child.sendline(rules[i][1])
+    finally:child.close()
+    print('setup_exit',child.exitstatus,'signal',child.signalstatus)
+home=root/'setup-home'
+print('settings exists',home.joinpath('settings.json').is_file())
+if home.joinpath('settings.json').exists():print('setup_complete',json.loads(home.joinpath('settings.json').read_text())['setup_complete'])

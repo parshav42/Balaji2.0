@@ -1,0 +1,108 @@
+INFO:     Started server process [33784]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+Local inference is unavailable. Run balaji setup or balaji doctor.
+Local dashboard login token: /tmp/balaji-final-audit-BcyNZ0/api-home/api-token
+INFO:     127.0.0.1:41810 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41824 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/tasks HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:41832 - "POST /api/tools/builtin__get_current_time/invoke HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:41832 - "POST /api/auth HTTP/1.1" 403 Forbidden
+INFO:     127.0.0.1:41832 - "POST /api/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/auth/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/tools/builtin__get_current_time/invoke HTTP/1.1" 403 Forbidden
+INFO:     127.0.0.1:41832 - "GET /api/tasks HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:41832 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/chat/stream HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41844 - "POST /api/approvals/3546de62356d418ab834f1e440ba8900 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:41832 - "POST /api/approvals/3546de62356d418ab834f1e440ba8900 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/approvals/3546de62356d418ab834f1e440ba8900 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/documents/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/documents/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/documents/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "POST /api/tools/nonexistent__shell/invoke HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/audit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41832 - "GET /api/executions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41860 - "POST /api/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41876 - "GET /api/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41896 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41898 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41894 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41910 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41886 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41916 - "POST /api/tools/builtin__get_current_time/invoke HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41960 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41966 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41952 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41942 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41930 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41978 - "POST /api/tools/builtin__get_current_time/enabled HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41988 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41982 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42000 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42014 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41980 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42020 - "POST /api/tools/builtin__get_current_time/enabled HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42050 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42028 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42060 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42036 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42024 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42070 - "POST /api/tools/builtin__create_task/invoke HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42102 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42094 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42086 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42118 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42084 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42126 - "POST /api/approvals/3df0d4b4f47d44499fc4aefa7de03e24 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42168 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42156 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42180 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42152 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42138 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42194 - "POST /api/mcp/builtin/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42210 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42208 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42212 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42200 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42198 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42218 - "POST /api/mcp/builtin/connection HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42244 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42270 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42232 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42256 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42226 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42302 - "GET /api/executions?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42322 - "GET /api/approvals/969603a5-884b-4f2e-ba5e-9787ed75aa50 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42290 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42316 - "GET /api/audit?limit=30 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42278 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42338 - "POST /api/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "GET /dashboard.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "POST /api/auth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "GET /api/auth/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "GET /api/history/web HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42376 - "GET /api/memories HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42376 - "GET /api/executions?limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42376 - "GET /api/audit?limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42398 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42392 - "GET /api/documents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42356 - "GET /api/approvals/web HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42360 - "GET /api/tasks HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "GET /api/tools HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42354 - "POST /api/tools/builtin__get_current_time/invoke HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42360 - "GET /api/mcp HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42392 - "GET /api/audit?limit=20 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42356 - "GET /api/executions?limit=20 HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [33784]

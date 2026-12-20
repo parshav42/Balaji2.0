@@ -1,0 +1,15 @@
+import gi,os,sys
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk,GLib
+from pathlib import Path
+root=Path(sys.argv[1]);GLib.set_application_name('Balaji QA fixture app')
+window=Gtk.Window(title='Balaji QA fixture window');window.set_default_size(280,100)
+box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=5);window.add(box)
+entry=Gtk.Entry();entry.set_text('initial synthetic text');entry.get_accessible().set_name('QA entry');box.pack_start(entry,True,True,0)
+button=Gtk.Button(label='QA audit button');box.pack_start(button,True,True,0)
+button.connect('clicked',lambda *_:(root/'clicked.marker').write_text(entry.get_text()))
+entry.connect('changed',lambda *_:(root/'entry.marker').write_text(entry.get_text()))
+window.connect('destroy',Gtk.main_quit)
+window.show_all();(root/'gtk.pid').write_text(str(os.getpid()))
+GLib.timeout_add_seconds(75,lambda:(Gtk.main_quit(),False)[1])
+Gtk.main()

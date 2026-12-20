@@ -9,6 +9,9 @@ Phase 1 inventory recorded from installed Python/Node package metadata and upstr
 | python-multipart | Apache-2.0 |
 | pytest, Ruff, mypy, build | MIT |
 | HTTPX | BSD-3-Clause |
+| MCP Python SDK 1.30.0 | MIT |
+| jsonschema 4.26.0 | MIT |
+| keyring 25.x | MIT |
 | Twine | Apache-2.0 |
 | React, React DOM, Vite and React Vite plugin | MIT |
 | lucide-react | ISC |
@@ -33,5 +36,21 @@ The clean Linux wheel environment also resolved the following transitive Python 
 | PSF-2.0 | typing-extensions 4.16.0 |
 
 The wheel's dependency check passed. All 67 npm packages installed for the Linux frontend build reported licenses in their package metadata (58 MIT, 6 ISC, 1 Apache-2.0, 1 CC-BY-4.0, 1 BSD-3-Clause). The 50 locked platform-specific optional packages absent from this Linux installation require review when validating those platforms. The Node dependency tree is fixed by the existing package-lock.json.
+
+The following master implementation optional components were installed in the development environment on 2026-12-20. License entries reflect the installed distribution metadata.
+
+| Optional component and version | License metadata |
+| --- | --- |
+| PySide6-Essentials and shiboken6 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
+| python-xlib 0.33 | LGPLv2+ |
+| dbus-next 0.2.3 | MIT |
+| NumPy 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| Playwright 1.66.1 | Apache-2.0 |
+| python-docx 1.2.0 | MIT |
+| openpyxl 3.1.5 | MIT |
+| ReportLab 4.5.1 | BSD (as reported by package metadata) |
+| Piper 1.9.2 | GPL-3.0-or-later |
+
+OpenWakeWord was not installed on Python 3.12 because its Linux runtime dependency could not be resolved. Its upstream code is Apache-2.0, and pretrained model and training artifact licensing require separate review. [OpenWakeWord](https://github.com/dscripka/openWakeWord).
 
 Prior to a public release, record the complete resolved dependency tree and license notices on each supported platform, review all transitive and optional dependencies, and audit upstream archives/weights and training data for redistribution rights. This initial inventory does not certify every possible optional artifact.

@@ -1,0 +1,70 @@
+{
+  "hardware": {
+    "system": "Linux",
+    "os_version": "elementary OS 8 (kernel 7.0.0-43-generic)",
+    "architecture": "x86_64",
+    "python": "3.12.3",
+    "logical_cores": 8,
+    "physical_cores": 4,
+    "total_ram": 3873783808,
+    "available_ram": 1706577920,
+    "free_data_disk": 158781378560,
+    "free_model_disk": 158781378560,
+    "gpus": [
+      {
+        "name": "Intel",
+        "acceleration": "GPU acceleration unverified",
+        "total_vram": null,
+        "available_vram": null
+      }
+    ],
+    "microphone": true,
+    "speaker": true,
+    "desktop": "Pantheon",
+    "session_type": "wayland",
+    "can_open_files": true
+  },
+  "status": {
+    "version": "0.1.0",
+    "setup_complete": true,
+    "model": "qwen3:0.6b",
+    "model_installed": false,
+    "fallback_models": [],
+    "resource_profile": "4 GB",
+    "total_ram_bytes": 3873783808,
+    "available_ram_bytes": 1706377216,
+    "swap_used_bytes": 2704449536,
+    "swap_total_bytes": 4081053696,
+    "gpus": [
+      {
+        "name": "Intel",
+        "acceleration": "GPU acceleration unverified",
+        "total_vram": null,
+        "available_vram": null
+      }
+    ],
+    "cpu_percent": 15.0,
+    "active_workload": null,
+    "ollama_running": false,
+    "ollama_binary": "/usr/local/bin/ollama",
+    "installed_models": [],
+    "network_mode": "offline",
+    "internet_connectivity": "not probed (offline by default; setup requests approval)",
+    "database": "/tmp/balaji-final-audit-BcyNZ0/setup-home/balaji.sqlite3",
+    "database_exists": true,
+    "speech": {
+      "whisper": true,
+      "piper": false,
+      "ffmpeg": true,
+      "playback": true
+    },
+    "mcp_sdk_available": true,
+    "desktop": {
+      "running": false,
+      "gui_available": true
+    },
+    "wake_model_configured": false
+  },
+  "recommended_model": "qwen3:0.6b",
+  "fits_now": true
+}

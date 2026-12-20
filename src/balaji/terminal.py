@@ -3,14 +3,16 @@ from __future__ import annotations
 
 from contextlib import closing
 
-from . import agent, config, intents, storage, tools
+from . import agent, config, intents, storage
 from .inference_types import Cancellation, Cancelled, InferenceError
+from .mcp import client, dispatcher, state
 
 MODEL = config.MODEL
 
 
 def init_db():
     storage.init_db()
+    state.recover()
 
 
 def approve_in_terminal(name: str, args: dict) -> bool:
@@ -85,19 +87,19 @@ def main() -> None:
         try:
             if command in {"/task", "/remember"}:
                 name, args = ("create_task", {"description": argument}) if command == "/task" else ("remember_fact", {"fact": argument})
-                if approve_in_terminal(name, args):
-                    print(tools.execute_tool(name, args))
-                else:
-                    print("Request rejected.")
+                outcome = dispatcher.invoke(name, args, state.local_caller("terminal"), approval=approve_in_terminal)
+                print(outcome.text)
                 continue
-            if question.startswith("/") and (direct := intents.route(question)) is not None:
-                print(direct)
+            if question.startswith("/") and (direct := intents.route(question, caller=state.local_caller("terminal"), approval=approve_in_terminal)) is not None:
+                print(direct.text)
                 continue
             stream_answer(question)
         except (KeyboardInterrupt, Cancelled):
             print("\nRequest cancelled.")
         except (InferenceError, ValueError) as exc:
             print(f"Error: {exc}")
+
+    client.close_all()
 
 
 if __name__ == "__main__":

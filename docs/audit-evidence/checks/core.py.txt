@@ -1,0 +1,194 @@
+import json, os, time, traceback, subprocess, sys, statistics, threading, math
+from pathlib import Path
+from datetime import datetime, timedelta
+from balaji import config, storage, agent, rag, scheduler, workflows, hardware
+from balaji.capabilities import load, scopedfs, memory
+from balaji.mcp import dispatcher, state, lifecycle, registry, client
+from balaji.mcp.sdk import inventory
+from balaji.inference_types import Cancellation
+import psutil
+from openpyxl import load_workbook
+from docx import Document
+from pypdf import PdfReader
+root=Path(os.environ['AUDIT_ROOT'])
+home=Path(os.environ['BALAJI_HOME'])
+files=root/'approved'; files.mkdir(exist_ok=True)
+outside=root/'outside'; outside.mkdir(exist_ok=True)
+log=root/'core-results.jsonl'
+def check(name, f):
+    t=time.monotonic()
+    try:
+        passed, detail=f()
+    except Exception as e:
+        passed=False; detail=f'{type(e).__name__}: {e}'
+    row=dict(test=name, passed=bool(passed), detail=detail, elapsed_ms=round((time.monotonic()-t)*1000,2))
+    print(json.dumps(row,default=str),flush=True)
+    with log.open('a') as fp: fp.write(json.dumps(row,default=str)+'\n')
+def out(name,args=None,approve=True,caller=None,cancel=None):
+    return dispatcher.invoke(name,args or {},caller or state.local_caller('audit'),approval=(lambda *_:True) if approve is True else approve if callable(approve) else None,cancel=cancel)
+def fmt(r):
+    return {'status':r.status,'state':r.state,'verification':r.verification,'text':r.text,'data':r.data,'pending':bool(r.pending),'execution_id':r.execution_id}
+def result(name, args=None, validate=lambda r: True, approve=True):
+    def run():
+        r=out(name,args,approve)
+        return r.ok and validate(r),fmt(r)
+    return run
+def denied(name,args=None):
+    def run():
+        r=out(name,args)
+        return not r.ok,fmt(r)
+    return run
+storage.init_db(); load()
+settings=config.load_settings(); settings.setup_complete=True; settings.network_mode='offline'; config.save_settings(settings)
+scopedfs.approve_root(str(files))
+check('database_init',lambda:(home.joinpath('balaji.sqlite3').is_file(), {'integrity':sqlite_integrity()}) if False else (home.joinpath('balaji.sqlite3').is_file(),str(home/'balaji.sqlite3')))
+check('registry',lambda:(len(inventory.all())>40,len(inventory.all())))
+check('time',result('builtin__get_current_time',validate=lambda r:r.text.startswith(datetime.now().astimezone().strftime('%Y-%m-%d %H:%M'))))
+check('ram_cpu_disk_battery',result('linux__system_info',validate=lambda r:abs(r.data['ram_available']-psutil.virtual_memory().available)<128*1024**2 and r.data['ram_total']==psutil.virtual_memory().total and r.data['disk_total']==psutil.disk_usage(str(Path.home())).total))
+check('application_list',result('linux__list_applications',{'query':'code'},lambda r:any('code' in x['id'] for x in r.data['applications'])))
+check('volume_read',result('linux__get_volume'))
+# Reapply the already configured value; no change in user's actual volume.
+def volume():
+    a=out('linux__get_volume'); r=out('linux__set_volume',{'percent':a.data['percent']}); return r.ok and r.verification=='verified',fmt(r)
+check('volume_set_existing',volume)
+check('folder_create',result('files__create_folder',{'path':str(files/'sub')},lambda r:(files/'sub').is_dir()))
+p=files/'note.txt'; q=files/'sub'/'renamed.txt'
+check('file_create',result('files__create_file',{'path':str(p),'content':'audit unique marker heliotrope'},lambda r:p.read_text()=='audit unique marker heliotrope'))
+check('file_read',result('files__read_file',{'path':str(p)},lambda r:r.data['text']==p.read_text()))
+check('file_find',result('files__find_files',{'query':'note'},lambda r:str(p) in r.data['paths']))
+check('file_move',result('files__move_file',{'source':str(p),'destination':str(q)},lambda r:not p.exists() and q.read_text().endswith('heliotrope')))
+check('file_overwrite_denied',denied('files__create_file',{'path':str(q),'content':'changed'}))
+safe=outside/'sentinel.txt'; safe.write_text('outside marker')
+(files/'escape.txt').symlink_to(safe)
+os.link(safe,files/'hardlink.txt')
+check('symlink_denied',denied('files__read_file',{'path':str(files/'escape.txt')}))
+check('hardlink_denied',denied('files__read_file',{'path':str(files/'hardlink.txt')}))
+check('traversal_denied',denied('files__read_file',{'path':str(files/'..'/'outside'/'sentinel.txt')}))
+check('unauthorized_write',denied('files__create_file',{'path':str(outside/'bad.txt'),'content':'bad'}))
+check('unknown_tool',denied('fake__shell',{'command':'echo nope'}))
+check('schema_denial',denied('files__create_file',{'path':str(files/'bad.txt'),'content':'test','shell':'true'}))
+def approval():
+    r=out('builtin__create_task',{'description':'audit approval marker'},False)
+    if not r.pending:return False,fmt(r)
+    before=storage.tasks()
+    d=dispatcher.decide(r.pending['token'],True,state.local_caller('audit'))
+    replay=dispatcher.decide(r.pending['token'],True,state.local_caller('audit'))
+    return d is not None and replay is None and len(storage.tasks())==len(before)+1,{'before':len(before),'after':len(storage.tasks()),'approved':d,'replay':replay}
+check('approval_replay',approval)
+# User-owned explicit scope grants and revocation with real SQLite transitions.
+def permission():
+    tool=inventory.get('builtin__get_current_time')
+    state.set_permission(tool,'deny')
+    a=out(tool.id)
+    state.revoke(tool.id)
+    b=out(tool.id)
+    state.set_permission(tool,'always',expires=time.time()-1)
+    c=out(tool.id,approve=False)
+    state.revoke(tool.id)
+    return not a.ok and b.ok and c.ok, {'denied':fmt(a),'revoked_default':fmt(b),'expired_default':fmt(c)}
+check('permission_revoke_expire',permission)
+# memory actual persistent SQL and subprocess restart
+fact='My favorite programming language is Python'
+def memory_life():
+    r=out('memory__create',{'fact':fact})
+    dupe=out('memory__create',{'fact':fact.lower()})
+    mid=r.data['id']
+    cmd=[sys.executable,'-c','from balaji import storage; import json; print(json.dumps(storage.notes("Python")))']
+    child=subprocess.run(cmd,capture_output=True,text=True,check=True,env=os.environ)
+    rows=json.loads(child.stdout)
+    return r.ok and dupe.ok and dupe.data['id']==mid and any(row['id']==mid for row in rows),{'create':fmt(r),'duplicate':fmt(dupe),'restart_rows':rows}
+check('memory_persistence_dedup',memory_life)
+mid=storage.notes('Python')[0]['id'] if storage.notes('Python') else 0
+check('memory_recall',result('memory__recall',{'query':'favorite programming language'},lambda r:any(x['id']==mid for x in r.data['memories'])))
+check('memory_update',result('memory__update',{'id':mid,'fact':'My favorite programming language is Rust'},lambda r:bool(storage.notes('Rust'))))
+check('memory_export',result('memory__export',{'path':str(files/'memories.json')},lambda r:json.loads((files/'memories.json').read_text())['memories'][0]['fact'].endswith('Rust')))
+check('memory_delete',result('memory__delete',{'id':mid},lambda r:not storage.notes('Rust')))
+check('memory_deleted_recall',result('memory__recall',{'query':'Rust'},lambda r:not r.data['memories']))
+check('memory_episode',result('memory__episode',{'session':'audit','summary':'Completed calendaring sample'},lambda r:r.data['id']>0))
+check('episode_recall',result('memory__recall',{'query':'calendaring'},lambda r:bool(r.data['episodes'])))
+def secret_reject():
+    r=out('memory__create',{'fact':'password=synthetic_fake_password_123'})
+    return not r.ok and not storage.notes('synthetic_fake'),fmt(r)
+check('memory_secret',secret_reject)
+# Document tools and actual parser validity, source files for each RAG format.
+for ext,marker in [('txt','quasartext'),('docx','quasardocx'),('pdf','quasarpdf'),('xlsx','quasarxlsx'),('csv','quasarcsv')]:
+    path=files/f'sample.{ext}'
+    args={'path':str(path),'content':f'{marker} The sample project ships three blue kites.'}
+    if ext=='xlsx':args={'path':str(path),'rows':[[marker,'three blue kites']]}
+    def generated(ext=ext,path=path,marker=marker,args=args):
+        r=out('documents__generate',args)
+        if not r.ok:return False,fmt(r)
+        if ext=='docx': val=' '.join(p.text for p in Document(path).paragraphs)
+        elif ext=='pdf':val=' '.join(p.extract_text() for p in PdfReader(path).pages)
+        elif ext=='xlsx':
+            wb=load_workbook(path,read_only=True);val=str(list(wb.active.values));wb.close()
+        else:val=path.read_text()
+        return marker in val,{'result':fmt(r),'parsed':val}
+    check('generate_'+ext,generated)
+    if ext=='csv' and not path.exists():path.write_text('name,value\nquasarcsv,blue kites\n')
+(files/'sample.md').write_text('# quasarmarkdown\nAudit content')
+(files/'sample.py').write_text('def quasarpython():\n    return 42\n')
+check('index_unauthorized',denied('documents__sync_index',{'root':str(outside)}))
+memory.approve_index(str(files))
+check('index_all',result('documents__sync_index',{'root':str(files)},lambda r:r.data['indexed']>=7))
+for marker in ('quasartext','quasardocx','quasarpdf','quasarxlsx','quasarcsv','quasarmarkdown','quasarpython'):
+    check('retrieve_'+marker,lambda marker=marker:(bool((hits:=rag.retrieve(marker,semantic=False))) and marker in hits[0]['content'],hits))
+check('index_unchanged',result('documents__sync_index',{'root':str(files)},lambda r:r.data['unchanged']>=7 and r.data['indexed']==0))
+(files/'sample.txt').write_text('newquasarvalue')
+(files/'sample.md').unlink()
+check('index_modify_delete',result('documents__sync_index',{'root':str(files)},lambda r:r.data['indexed']>=1 and r.data['removed']>=1 and not rag.retrieve('quasartext',semantic=False) and not rag.retrieve('quasarmarkdown',semantic=False) and bool(rag.retrieve('newquasarvalue',semantic=False))))
+check('summary_pdf',result('documents__summarize',{'path':str(files/'sample.pdf')},lambda r:'three' in r.text.lower() and 'kite' in r.text.lower()))
+# Generate five tasks in an isolated fresh session, verify exact natural excel request.
+def excel():
+    for row in storage.tasks():storage.finish_task(row['id'])
+    for task in ['Study','Read','Exercise','Practice','Review']:out('builtin__create_task',{'description':task})
+    r=agent.ask('create an Excel file containing five daily tasks','excel',approval=lambda *_:True)
+    path=files/'daily_tasks.xlsx'
+    if not path.exists():return False,r
+    wb=load_workbook(path,read_only=True);rows=list(wb.active.values);wb.close()
+    return len([row for row in rows[1:] if row[2]=='pending' or row[2]==0])==5 or len(rows)==6,{'answer':r,'rows':rows}
+check('scenario_excel',excel)
+# Natural language PDF summary and browser open tested independently later.
+# Reusable workflows, actual files and stop-on-failed.
+def wf():
+    p2=files/'workflow.txt'
+    workflows.register({'name':'audit-workflow','steps':[{'tool':'files__create_file','arguments':{'path':str(p2),'content':'one'}},{'tool':'files__read_file','arguments':{'path':str(p2)}}]})
+    r=workflows.run('audit-workflow',{},state.local_caller('audit'),approval=lambda *_:True)
+    p3=files/'never-created.txt'
+    workflows.register({'name':'audit-stop','steps':[{'tool':'files__create_file','arguments':{'path':str(p2),'content':'overwrite'}},{'tool':'files__create_file','arguments':{'path':str(p3),'content':'never'}}]})
+    f=workflows.run('audit-stop',{},state.local_caller('audit'),approval=lambda *_:True)
+    return r.ok and p2.read_text()=='one' and not f.ok and not p3.exists(),{'success':fmt(r),'failed':fmt(f)}
+check('workflow_and_failure',wf)
+# Real schedule timing on a separate process will be exercised separately.
+def schedule_now():
+    due=(datetime.now(scheduler.local_zone())+timedelta(seconds=2)).isoformat()
+    r=out('schedule__reminder',{'title':'audit reminder','due':due})
+    time.sleep(2.3); delivered=[]; scheduler.tick(delivered.append)
+    return r.ok and delivered==['audit reminder'] and scheduler.history()[0]['state']=='completed',{'result':fmt(r),'delivered':delivered,'history':scheduler.history()[0]}
+check('schedule_real_due',schedule_now)
+def recurring():
+    due=datetime.now(scheduler.local_zone())+timedelta(seconds=1)
+    jid=scheduler.add('reminder','recurring audit',due.isoformat(),'daily','run')
+    time.sleep(1.1); delivered=[]; scheduler.tick(delivered.append)
+    job=next(r for r in scheduler.list_jobs() if r['id']==jid)
+    return delivered==['recurring audit'] and job['due']>due.timestamp() and scheduler.cancel_job(jid),{'delivered':delivered,'next':job}
+check('recurring_cancel',recurring)
+def missed():
+    due=datetime.now(scheduler.local_zone())+timedelta(seconds=1)
+    jid=scheduler.add('reminder','skip audit',due.isoformat(),'daily','skip')
+    # Simulate past occurrence using explicit clock parameter, not system time.
+    delivered=[]; scheduler.tick(delivered.append,now=due.timestamp()+3600)
+    return not delivered and scheduler.history()[0]['state']=='skipped',scheduler.history()[0]
+check('missed_policy_clock',missed)
+def native_perf():
+    samples=[]; p=psutil.Process(); start=p.memory_info().rss
+    for _ in range(35):
+        t=time.monotonic();r=out('builtin__get_current_time');samples.append((time.monotonic()-t)*1000)
+        if not r.ok:return False,fmt(r)
+    return True,{'count':len(samples),'median_ms':statistics.median(samples),'p95_ms':sorted(samples)[math.ceil(.95*len(samples))-1],'rss_before':start,'rss_after':p.memory_info().rss}
+check('native_perf',native_perf)
+check('audit_history',lambda:(len(lifecycle.history())>10,{'recent':lifecycle.history(3),'audit_count':len(state.recent_audit(100))}))
+# Actual SQLite integrity and migration schema sanity.
+def integrity():
+    with storage.connection() as db:return db.execute('PRAGMA integrity_check').fetchone()[0]=='ok',{'tables':[x[0] for x in db.execute("select name from sqlite_master where type='table'")]}
+check('sqlite_integrity',integrity)

@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 3 — 2026-12-20
+
+- Added a shared native/MCP tool registry, SDK, scoped authorization and durable execution/verification lifecycle.
+- Added approved stdio and Streamable HTTPS transport, public local MCP exports, cancellation, metadata-only audits and retention.
+- Added CLI and React/packaged-dashboard tool management while preserving existing assistant features.
+
 ## Unreleased — Phase 2
 
 - Provider-neutral local inference and typed recovery, shared admission control and adaptive context/retention profiles.

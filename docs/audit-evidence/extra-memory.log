@@ -1,0 +1,4 @@
+update duplicate: {"a": {"id": 1}, "b": {"id": 2}, "update_status": "success", "rows": [{"id": 2, "fact": "My favorite programming language is Python", "created_at": "2026-12-20T10:24:50+00:00"}, {"id": 1, "fact": "My favorite programming language is Python", "created_at": "2026-12-20T10:24:50+00:00"}]}
+automatic recall: {"answer": "My favorite programming language is Python.", "session_id": "auto-memory", "pending_approval": null}
+automatic episode: {"memories": [], "episodes": [{"id": 2, "summary": "/time \u2014 2026-12-20 15:54 IST", "session_id": "episode-demo"}]}
+deleted: []

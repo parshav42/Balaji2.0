@@ -16,11 +16,13 @@ import subprocess
 import sys
 import tempfile
 import wave
+from contextlib import suppress
 from pathlib import Path
 
 from balaji import agent, config, storage
-from balaji.inference_types import Cancelled, InferenceError
+from balaji.inference_types import Cancellation, Cancelled, InferenceError
 from balaji.resource_manager import workload
+
 
 def approve_in_terminal(name: str, args: dict) -> bool:
     print(f"\n[Approval required] {name}: {args}")
@@ -54,7 +56,28 @@ def ensure_executable(name: str) -> None:
         raise VoiceSetupError(f"'{name}' is missing from PATH. Check the Linux setup instructions.")
 
 
-def execute(args: list[str], *, label: str, timeout: int = 120, input_text: str | None = None) -> None:
+def execute(args: list[str], *, label: str, timeout: int = 120, input_text: str | None = None,
+            cancel: Cancellation | None = None) -> None:
+    if cancel is not None:
+        cancel.check()
+        process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   text=True, start_new_session=True)
+        def stop() -> None:
+            with suppress(ProcessLookupError):
+                process.terminate()
+        try:
+            with cancel.on_cancel(stop):
+                process.communicate(input_text, timeout=timeout)
+            cancel.check()
+            if process.returncode:
+                raise VoiceProcessError(f"{label} failed (exit code {process.returncode}).")
+        except subprocess.TimeoutExpired as exc:
+            raise VoiceSetupError(f"{label} timed out.") from exc
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+        return
     try:
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                        encoding="utf-8", errors="replace", timeout=timeout, input=input_text)
@@ -71,10 +94,10 @@ def record_audio(raw_path: Path, seconds: int) -> None:
     if AUDIO_BACKEND == "alsa":
         ensure_executable("arecord")
         # CD format: 44.1 kHz 16-bit stereo, broadly compatible with ALSA defaults.
-        cmd = ["arecord", "-q", "-d", str(seconds), "-f", "cd", "-t", "wav", str(raw_path)]
+        cmd = ["arecord", "-q", "-D", config.load_settings().microphone, "-d", str(seconds), "-f", "cd", "-t", "wav", str(raw_path)]
     elif AUDIO_BACKEND == "pulse":
         ensure_executable("ffmpeg")
-        cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "pulse", "-i", "default", "-t", str(seconds), str(raw_path)]
+        cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "pulse", "-i", config.load_settings().microphone, "-t", str(seconds), str(raw_path)]
     else:
         raise VoiceSetupError("BALAJI_AUDIO_BACKEND must be 'alsa' or 'pulse'.")
     execute(cmd, label="Microphone recording")
@@ -105,13 +128,20 @@ def convert_audio(source: Path, destination: Path, *, input_format: str | None =
         raise ValueError("The recording contains no usable audio.") from exc
 
 
-def transcribe(wav_path: Path, output_stem: Path) -> str:
+def transcribe(wav_path: Path, output_stem: Path, *, cancel: Cancellation | None = None) -> str:
     if not WHISPER_BIN.is_file():
         raise VoiceSetupError(f"whisper-cli missing: {WHISPER_BIN}. Build whisper.cpp first.")
     if not WHISPER_MODEL.is_file():
         raise VoiceSetupError(f"Whisper model missing: {WHISPER_MODEL}. Download tiny.en first.")
-    with workload("speech recognition"):
-        execute([str(WHISPER_BIN), "-m", str(WHISPER_MODEL), "-f", str(wav_path), "-otxt", "-of", str(output_stem), "-nt"], label="Whisper transcription")
+    language = config.load_settings().voice_language
+    if language != "en" and ".en." in WHISPER_MODEL.name:
+        raise VoiceSetupError("Select a multilingual Whisper model for Hindi, Marathi or auto detection.")
+    with workload("speech recognition", cancel):
+        command = [str(WHISPER_BIN), "-m", str(WHISPER_MODEL), "-f", str(wav_path), "-otxt", "-of", str(output_stem), "-nt", "-l", language]
+        if cancel:
+            execute(command, label="Whisper transcription", cancel=cancel)
+        else:
+            execute(command, label="Whisper transcription")
     transcript_file = Path(str(output_stem) + ".txt")
     if not transcript_file.exists():
         raise VoiceSetupError("Whisper finished but did not write the transcript. Test whisper-cli manually.")
@@ -132,15 +162,24 @@ def hear(seconds: int) -> str:
         return transcribe(audio, stem)
 
 
-def synthesize(message: str, destination: Path) -> None:
+def synthesize(message: str, destination: Path, *, cancel: Cancellation | None = None) -> None:
     """Generate a WAV with the configured local Piper voice."""
-    voice_model = VOICE_DIR / f"{PIPER_VOICE}.onnx"
-    voice_config = VOICE_DIR / f"{PIPER_VOICE}.onnx.json"
+    settings = config.load_settings()
+    voice_name = settings.voice_name or PIPER_VOICE
+    if Path(voice_name).name != voice_name:
+        raise VoiceSetupError("Select a local voice name.")
+    voice_model = VOICE_DIR / f"{voice_name}.onnx"
+    voice_config = VOICE_DIR / f"{voice_name}.onnx.json"
     if not voice_model.is_file() or not voice_config.is_file():
         raise VoiceSetupError(f"Piper voice files missing in {VOICE_DIR}. Download {PIPER_VOICE}.")
-    with workload("speech synthesis"):
-        execute([sys.executable, "-m", "piper", "-m", str(voice_model), "--config", str(voice_config),
-             "-f", str(destination)], label="Piper synthesis", input_text=message + "\n")
+    with workload("speech synthesis", cancel):
+        command = [sys.executable, "-m", "piper", "-m", str(voice_model), "--config", str(voice_config), "-f", str(destination)]
+        if settings.speaking_speed != 1.0:
+            command.extend(["--length-scale", str(1 / settings.speaking_speed)])
+        if cancel:
+            execute(command, label="Piper synthesis", input_text=message + "\n", cancel=cancel)
+        else:
+            execute(command, label="Piper synthesis", input_text=message + "\n")
     try:
         with wave.open(str(destination), "rb") as wav:
             if wav.getnframes() > 0:
@@ -150,15 +189,18 @@ def synthesize(message: str, destination: Path) -> None:
     raise VoiceSetupError("Piper produced no speech. Check the voice model and configuration.")
 
 
-def speak(message: str) -> None:
+def speak(message: str, *, cancel: Cancellation | None = None) -> None:
     message = " ".join(message.split())[:MAX_SPEECH_CHARS]
     if not message:
         return
     ensure_executable("aplay")
     with tempfile.TemporaryDirectory(prefix="balaji_speech_") as tmp:
         speech = Path(tmp) / "reply.wav"
-        synthesize(message, speech)
-        execute(["aplay", "-q", str(speech)], label="Speaker playback")
+        synthesize(message, speech, **({"cancel": cancel} if cancel else {}))
+        if cancel:
+            execute(["aplay", "-q", str(speech)], label="Speaker playback", cancel=cancel)
+        else:
+            execute(["aplay", "-q", str(speech)], label="Speaker playback")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -176,6 +218,9 @@ def main(argv: list[str] | None = None) -> None:
             print("Transcription:", hear(args.seconds) or "<empty audio>")
             return
         storage.init_db()
+        from .mcp import state
+
+        state.recover()
         print(f"BALAJI voice | Model: {config.MODEL} | backend: {AUDIO_BACKEND}")
         print("Press Enter to record. Type q then Enter to quit. Mutating tools still require keyboard approval.")
         while True:

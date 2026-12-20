@@ -1,0 +1,85 @@
+import os,sys,time,json,subprocess,signal,stat,importlib.util
+from pathlib import Path
+import psutil
+from balaji import config,desktop_ipc,storage
+root=Path(os.environ['AUDIT_ROOT']);log=root/'cli-results.jsonl'
+exe=Path(sys.executable).with_name('balaji')
+def check(name,fn):
+ t=time.monotonic()
+ try:p,d=fn()
+ except Exception as e:p=False;d=f'{type(e).__name__}: {e}'
+ item={'test':name,'passed':bool(p),'detail':d,'elapsed_ms':round((time.monotonic()-t)*1000,2)}
+ print(json.dumps(item,default=str),flush=True);log.open('a').write(json.dumps(item,default=str)+'\n')
+def cmd(*args,inp=None,env=None):
+ p=subprocess.run([str(exe),*args],input=inp,text=True,capture_output=True,timeout=25,env=env or os.environ)
+ return {'code':p.returncode,'stdout':p.stdout[-2500:],'stderr':p.stderr[-1500:]}
+def ok(*args,inp=None):
+ return lambda:(lambda r:(r['code']==0,r))(cmd(*args,inp=inp))
+# Historical database migration of synthetic Phase 2 schema.
+def migration():
+ spec=importlib.util.spec_from_file_location('balaji.legacy_audit_storage',root/'legacy_storage.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+ module.init_db();mid=module.add_note('legacy QA fact');tid=module.add_task('legacy QA task')
+ storage.init_db()
+ with storage.connection() as db:
+  cols=[r[1] for r in db.execute('PRAGMA table_info(notes)')]
+  integrity=db.execute('PRAGMA integrity_check').fetchone()[0]
+ return bool(storage.notes('legacy')) and any(x['id']==tid for x in storage.tasks()) and 'expires_at' in cols and integrity=='ok',{'notes':storage.notes('legacy'),'tasks':storage.tasks(),'columns':cols,'integrity':integrity}
+check('legacy_db_migrate',migration)
+settings=config.load_settings();settings.setup_complete=True;settings.wake_enabled=False;config.save_settings(settings)
+check('cli_tool_list',ok('tools','list'))
+check('cli_mcp_list',ok('mcp','list'))
+check('cli_permissions_list',ok('permissions','list'))
+check('cli_audit_list',ok('audit','list'))
+check('cli_offline',ok('offline'))
+check('cli_model_select',ok('models','select','qwen3:0.6b'))
+check('cli_fallback_authorize',ok('models','fallback','qwen3:0.6b'))
+check('cli_fallback_clear',ok('models','fallback','--clear'))
+def decline_install():
+ r=cmd('models','install','qwen3:0.6b',inp='n\n');return r['code']==1,r
+check('model_download_consent_decline',decline_install)
+def corrupt():
+ p=root/'corrupt-home';p.mkdir(exist_ok=True);(p/'settings.json').write_text('{invalid')
+ env=dict(os.environ);env['BALAJI_HOME']=str(p);r=cmd('status',env=env)
+ return r['code']!=0 and 'Cannot read settings' in r['stderr'],r
+check('bad_settings',corrupt)
+def isolated_startup_files():
+ r=cmd('autostart','enable');auto=Path(os.environ['XDG_CONFIG_HOME'])/'autostart/balaji.desktop'
+ service=Path(os.environ['XDG_CONFIG_HOME'])/'systemd/user/balaji-scheduler.service'
+ e=cmd('service','install')
+ created=auto.exists() and service.exists()
+ u=cmd('uninstall')
+ return r['code']==0 and e['code']==0 and created and not auto.exists() and not service.exists() and config.DB_PATH.exists(),{'autostart':r,'service':e,'uninstall':u,'isolated_files_removed':not auto.exists() and not service.exists(),'data_remains':config.DB_PATH.exists()}
+check('autostart_service_uninstall_integration',isolated_startup_files)
+def daemon():
+ p0=psutil.Process()
+ t=time.monotonic();start=cmd('start');lat=(time.monotonic()-t)*1000
+ s=desktop_ipc.send('status')
+ second=cmd('start'); second_json=json.loads(second['stdout'])
+ sock=desktop_ipc.socket_path();mode=oct(sock.stat().st_mode&0o777)
+ # Find only the isolated daemon using its exact data directory by environment.
+ children=[]
+ for proc in psutil.process_iter(['pid','name','cmdline']):
+  try:
+   if '-m' in (proc.info['cmdline'] or []) and 'balaji' in proc.info['cmdline'] and 'desktop' in proc.info['cmdline'] and proc.environ().get('BALAJI_HOME')==os.environ['BALAJI_HOME']:children.append(proc)
+  except (psutil.Error,PermissionError):pass
+ idle_rss=sum(x.memory_info().rss for x in children)
+ cpu=[x.cpu_percent(None) for x in children];time.sleep(1);cpu=[x.cpu_percent(None) for x in children]
+ desktop_ipc.send('mute')
+ for _ in range(20):
+  if desktop_ipc.send('status').get('muted'):break
+  time.sleep(.05)
+ act=cmd('activate');stop=cmd('stop-task')
+ quit=cmd('stop');deadline=time.monotonic()+8
+ while sock.exists() and time.monotonic()<deadline:time.sleep(.1)
+ gone=not sock.exists()
+ t=time.monotonic();restart=cmd('start');restart_ms=(time.monotonic()-t)*1000
+ cmd('stop');deadline=time.monotonic()+5
+ while sock.exists() and time.monotonic()<deadline:time.sleep(.1)
+ return start['code']==0 and s['running'] and second_json.get('already_running') and mode=='0o600' and gone and restart['code']==0 and not sock.exists(),{'start':start,'status':s,'second':second,'mode':mode,'activation':act,'stop':stop,'quit':quit,'restart':restart,'start_ms':lat,'restart_ms':restart_ms,'daemon_rss_bytes':idle_rss,'daemon_idle_cpu_percent':sum(cpu),'socket_removed':not sock.exists()}
+check('desktop_cli_daemon_restart',daemon)
+# Headless terminal real prompt using subprocess without interactive setup.
+def headless():
+ e=dict(os.environ);e.pop('DISPLAY',None);e.pop('WAYLAND_DISPLAY',None);e['BALAJI_OLLAMA_URL']='http://127.0.0.1:1'
+ r=cmd('chat',inp='/time\n/exit\n',env=e)
+ return r['code']==0 and '2026-' in r['stdout'],r
+check('headless_chat',headless)

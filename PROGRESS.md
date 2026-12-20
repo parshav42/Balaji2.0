@@ -1,13 +1,13 @@
 # Balaji AI implementation progress
 
-Last updated 2026-12-19. Working branch: balaji.
+Last updated 2026-12-20. Working branch: balaji.
 
 | Phase | Status |
 | --- | --- |
 | Repository audit, baseline and plan | Complete |
 | 1 — packaging, CLI, hardware-aware setup | Complete (Linux package and guided setup slice) |
 | 2 — local inference and resource management | Implemented; deterministic verification passed; live model metrics pending |
-| 3 — MCP and central permissions | Pending (legacy allowlist/approval workflow available) |
+| 3 — MCP and central permissions | Implemented with native SDK, protocol, permission, execution and dashboard verification |
 | 4 — filesystem, desktop and system tools | Pending |
 | 5 — persistent memory, local embeddings and RAG | Pending (legacy SQLite and document retrieval available) |
 | 6 — local voice and custom wake word | Pending (legacy push-to-talk and browser voice available) |
@@ -59,4 +59,17 @@ See [inference engine](docs/inference-engine.md), [resource management](docs/res
 
 Main changes: inference_types.py, inference.py, ollama_client.py, ollama_transport.py, context_budget.py, resource_manager.py, hardware.py, model_registry.py, intents.py and benchmark.py. Existing agent, CLI, storage, retrieval, terminal, voice and browser modules were integrated with the new service; the original React JSON reply contract and local data schema remain intact. New resource/context and loopback/SIGINT tests are in tests/unit and tests/integration.
 
-Phase 3 MCP work is pending. Full live validation requires sufficient available physical RAM and a compatible installed model. See the opt-in commands and measured results in [benchmark results](docs/benchmark-results.md).
+Phase 3 is implemented. Full live model validation requires sufficient available physical RAM and a compatible installed model. See the opt-in commands and measured results in [benchmark results](docs/benchmark-results.md).
+
+
+## Phase 3 — Tools, MCP, authorization and execution
+
+- Shared native/MCP registry and SDK, deterministic routing, scoped grants, approval identity binding, atomic claims, persistent execution events, audit retention and observable verification.
+- Real local stdio and controlled Streamable HTTPS integration, safe public stdio exports, resource/prompt discovery and authorization, network policy and bounded cancellation.
+- CLI management and both React and packaged browser dashboards. Existing chat, voice, task, memory and document features remain available.
+- See the [Phase 3 implementation report](docs/phase3-report.md), [tool guide](docs/phase3-tools.md) and [benchmarks](docs/benchmark-results.md) for verification and remaining limitations.
+
+
+## Master implementation
+
+The sequential Phase 4–10 work is recorded in [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). See [native desktop guide](docs/desktop-assistant.md), [speech and wake training](docs/speech.md), [master report](docs/MASTER_IMPLEMENTATION_REPORT.md) and measured [benchmark results](docs/benchmark-results.md). Actual compositor/wake/physical-device and external account integrations remain acceptance blockers.

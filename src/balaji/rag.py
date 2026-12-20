@@ -1,15 +1,18 @@
 """Local document ingestion and hybrid keyword/optional Ollama embedding retrieval."""
 from __future__ import annotations
+
 import io
 import json
 import math
 import re
 from pathlib import Path
+
 from . import config, storage
+from .capabilities.formats import FORMATS, extract
 from .inference import embed
 from .inference_types import Cancellation, Cancelled, InferenceError
 
-WORD_RE = re.compile(r"[a-zA-Z0-9_]{2,}")
+WORD_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
 
 
 def chunk_text(text: str, size: int = 900, overlap: int = 130) -> list[str]:
@@ -31,11 +34,12 @@ def chunk_text(text: str, size: int = 900, overlap: int = 130) -> list[str]:
     return out
 
 
-def ingest_bytes(filename: str, data: bytes) -> dict:
+def extract_chunks(filename: str, data: bytes, cancel: Cancellation | None = None) -> list[tuple[int | None, int, str, list | None]]:
+    cancel = cancel or Cancellation()
     name = Path(filename).name
     suffix = Path(name).suffix.lower()
-    if suffix not in {".txt", ".md", ".pdf"}:
-        raise ValueError("Only .txt, .md and .pdf files are supported")
+    if suffix not in FORMATS:
+        raise ValueError("Only supported local document and source file formats are accepted")
     if not data or len(data) > config.MAX_FILE_BYTES:
         raise ValueError("File must contain data and be 5 MB or smaller")
     pages: list[tuple[int | None, str]] = []
@@ -50,32 +54,41 @@ def ingest_bytes(filename: str, data: bytes) -> dict:
                 raise ValueError("Encrypted PDFs are not supported")
             if len(reader.pages) > 100:
                 raise ValueError("PDFs cannot exceed 100 pages")
-            for number, page in enumerate(reader.pages, 1):
-                pages.append((number, page.extract_text() or ""))
+            for number, pdf_page in enumerate(reader.pages, 1):
+                pages.append((number, pdf_page.extract_text() or ""))
         except ValueError:
             raise
         except Exception as exc:
             raise ValueError("Could not parse PDF") from exc
     else:
         try:
-            pages = [(None, data.decode("utf-8"))]
+            pages = extract(name, data)
         except UnicodeDecodeError as exc:
             raise ValueError("Text files must be UTF-8") from exc
 
-    chunks = []
+    chunks: list[tuple[int | None, int, str, list | None]] = []
     for page, content in pages:
         for item in chunk_text(content):
+            cancel.check()
+            if len(chunks) >= 1500:
+                raise ValueError("Document exceeds the bounded chunk count")
             vector = None
             if config.EMBED_MODEL:
                 try:
-                    vector = embed(item)
+                    vector = embed(item, cancel)
                 except Cancelled:
                     raise
-                except InferenceError as exc:
-                    raise ValueError(f"Embedding model unavailable: {exc}") from exc
+                except InferenceError:
+                    vector = None
             chunks.append((page, len(chunks) + 1, item, vector))
     if not chunks:
         raise ValueError("No extractable text was found in the document (scanned PDFs need OCR)")
+    return chunks
+
+
+def ingest_bytes(filename: str, data: bytes) -> dict:
+    name = Path(filename).name
+    chunks = extract_chunks(name, data)
     doc_id = storage.add_document(name, chunks)
     return {"id": doc_id, "name": name, "chunks": len(chunks)}
 
@@ -87,15 +100,14 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x*y for x, y in zip(a, b)) / norm if norm else 0.0
 
 
-def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cancellation | None = None) -> list[dict]:
+def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cancellation | None = None, query_vector: list[float] | None = None) -> list[dict]:
     cancel = cancel or Cancellation()
     cancel.check()
-    chunks = storage.all_chunks()
-    if not chunks:
+    if not storage.has_documents():
         return []
     terms = set(WORD_RE.findall(query.lower()))
-    q_vec = []
-    if semantic and config.EMBED_MODEL and any(r["embedding"] for r in chunks):
+    q_vec = query_vector or []
+    if query_vector is None and semantic and config.EMBED_MODEL and storage.has_embeddings():
         try:
             q_vec = embed(query, cancel)
         except Cancelled:
@@ -103,13 +115,13 @@ def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cance
         except InferenceError:
             pass   # Continue with keyword retrieval while Ollama embed model is down.
     scored = []
-    for row in chunks:
+    for row in storage.iter_chunks():
         cancel.check()
         words = set(WORD_RE.findall(row["content"].lower()))
         lexical = len(terms & words) / max(1, len(terms))
-        vector = json.loads(row["embedding"]) if row["embedding"] else []
-        semantic = max(0, cosine(q_vec, vector)) if vector else 0.0
-        score = (0.35 * lexical + 0.65 * semantic) if q_vec and vector else lexical
+        vector = json.loads(row["embedding"]) if row["embedding"] and q_vec else []
+        similarity = max(0, cosine(q_vec, vector)) if vector else 0.0
+        score = (0.35 * lexical + 0.65 * similarity) if q_vec and vector else lexical
         if score <= 0:
             continue
         citation = f"{row['name']}"
@@ -117,4 +129,7 @@ def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cance
             citation += f" p.{row['page']}"
         citation += f" chunk {row['chunk_no']}"
         scored.append({"citation": citation, "content": row["content"][:1100], "score": round(score, 3)})
+        if len(scored) > 16:
+            scored.sort(key=lambda item: item["score"], reverse=True)
+            del scored[8:]
     return sorted(scored, key=lambda x: x["score"], reverse=True)[:max(1, min(top_k, 8))]

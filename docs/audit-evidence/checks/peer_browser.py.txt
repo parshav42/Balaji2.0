@@ -1,0 +1,187 @@
+import os,sys,json,time,threading,statistics,math,subprocess
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from contextlib import suppress
+import psutil, anyio
+from balaji import config,storage
+from balaji.capabilities import load,scopedfs
+from balaji.capabilities.browser import browser,approve_origin
+from balaji.mcp import dispatcher,state,registry,client,lifecycle
+from balaji.mcp.sdk import inventory
+from balaji.inference_types import Cancellation
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+root=Path(os.environ['AUDIT_ROOT'])
+log=root/'peer-results.jsonl'
+def check(name,fn):
+    t=time.monotonic()
+    try:p,d=fn()
+    except Exception as e:p=False;d=f'{type(e).__name__}: {e}'
+    item={'test':name,'passed':bool(p),'detail':d,'elapsed_ms':round((time.monotonic()-t)*1000,2)}
+    print(json.dumps(item,default=str),flush=True)
+    with log.open('a') as fp:fp.write(json.dumps(item,default=str)+'\n')
+def f(r):return dict(status=r.status,state=r.state,verification=r.verification,text=r.text,data=r.data,execution_id=r.execution_id,pending=bool(r.pending))
+def call(n,a=None,approve=True,cancel=None):
+    return dispatcher.invoke(n,a or {},state.local_caller('peer'),approval=(lambda *_:True) if approve else None,cancel=cancel)
+def success(n,a=None,p=lambda r:True):
+    def fn():
+        r=call(n,a);return r.ok and p(r),f(r)
+    return fn
+def denial(n,a=None):
+    def fn():
+        r=call(n,a);return not r.ok,f(r)
+    return fn
+storage.init_db();load()
+work=root/'browser-files';work.mkdir(exist_ok=True)
+scopedfs.approve_root(str(work))
+settings=config.load_settings();settings.setup_complete=True;config.save_settings(settings)
+# SDK, approval, explicit grants and expiry using correct semantics.
+def approval():
+    r=call('builtin__create_task',{'description':'bound test task'},False)
+    if not r.pending:return False,f(r)
+    before=len(storage.tasks()); tok=r.pending['id']
+    wrong=dispatcher.decide(tok,True,state.local_caller('other'))
+    good=dispatcher.decide(tok,True,state.local_caller('peer'))
+    replay=dispatcher.decide(tok,True,state.local_caller('peer'))
+    return wrong is None and good is not None and replay is None and len(storage.tasks())==before+1,{'before':before,'after':len(storage.tasks()),'wrong':wrong,'good':good,'replay':replay}
+check('approval_caller_replay',approval)
+def permission():
+    tool=inventory.get('builtin__get_current_time')
+    state.set_permission(tool,'always',expires=time.time()-1)
+    expired=call(tool.id);state.set_permission(tool,'always')
+    granted=call(tool.id);state.revoke(tool.id);revoked=call(tool.id)
+    state.set_permission(tool,'always')
+    return not expired.ok and granted.ok and not revoked.ok,{'expired':f(expired),'granted':f(granted),'revoked':f(revoked)}
+check('permission_expire_revoke',permission)
+def perf_native():
+    latencies=[]; p=psutil.Process(); start=p.memory_info().rss
+    for i in range(40):
+        t=time.monotonic();r=call('builtin__get_current_time');latencies.append((time.monotonic()-t)*1000)
+        if not r.ok:return False,f(r)
+    return True,{'median_ms':statistics.median(latencies),'p95_ms':sorted(latencies)[math.ceil(.95*len(latencies))-1],'n':len(latencies),'rss_start':start,'rss_end':p.memory_info().rss}
+check('native_repeat_perf',perf_native)
+# Real local stdio server. Register exact executable and script hash, discover, approve.
+options=registry.validated_options('auditpeer',{'kind':'stdio','command':sys.executable,'args':[str(Path(os.environ['REPO_ROOT'])/'examples/phase3_mcp_server.py')]})
+state.register('auditpeer',options,None)
+def disallow():
+    try:client.discover('auditpeer');return False,'unexpected connected'
+    except Exception as e:return True,str(e)
+check('mcp_unapproved',disallow)
+state.register('auditpeer',options,registry.fingerprint('auditpeer',options))
+def discover():
+    d=client.discover('auditpeer')
+    return bool(d.tools),{'protocol':d.protocol,'tools':[x.id for x in d.tools],'resources':[x.id for x in d.resources],'prompts':[x.id for x in d.prompts]}
+check('mcp_discover',discover)
+for n in ('auditpeer__echo','auditpeer__wait'):
+    tool=inventory.get(n)
+    if tool:state.set_permission(tool,'ask')
+check('mcp_echo',success('auditpeer__echo',{'value':'audit-probe'},lambda r:'audit-probe' in r.text))
+def mcp_perf():
+    ts=[]
+    for i in range(10):
+        t=time.monotonic();r=call('auditpeer__echo',{'value':str(i)});ts.append((time.monotonic()-t)*1000)
+        if not r.ok:return False,f(r)
+    return True,{'n':len(ts),'median_ms':statistics.median(ts),'p95_ms':sorted(ts)[-1]}
+check('mcp_latency',mcp_perf)
+def mcp_cancel():
+    cancel=Cancellation(); res=[]
+    t=threading.Thread(target=lambda:res.append(call('auditpeer__wait',{'seconds':20},cancel=cancel)));t.start();time.sleep(.8)
+    started=time.monotonic();cancel.cancel();t.join(5);elapsed=(time.monotonic()-started)*1000
+    recovery=call('auditpeer__echo',{'value':'recovered'})
+    return not t.is_alive() and bool(res) and not res[0].ok and recovery.ok,{'cancel_ms':elapsed,'result':f(res[0]) if res else None,'recovery':f(recovery)}
+check('mcp_cancel_recover',mcp_cancel)
+client.close_all('auditpeer')
+def public_mcp():
+    async def run():
+        params=StdioServerParameters(command=sys.executable,args=['-m','balaji.mcp.builtin_server','--allow-tool','get_current_time'],env=dict(os.environ))
+        async with stdio_client(params) as (read,write):
+            async with ClientSession(read,write) as session:
+                init=await session.initialize();tools=await session.list_tools();result=await session.call_tool('get_current_time',{})
+                denied=await session.call_tool('remember_fact',{'fact':'not authorized'})
+                return not result.isError and bool(denied.isError),{'protocol':init.protocolVersion,'tools':[x.name for x in tools.tools],'time':result.structuredContent,'denied':denied.isError}
+    return anyio.run(run)
+check('public_mcp',public_mcp)
+# Remote policy: local synthetic destination registration only, no request while offline.
+opt=registry.validated_options('remoteaudit',{'kind':'remote','url':'https://127.0.0.1:1/mcp'})
+state.register('remoteaudit',opt,registry.fingerprint('remoteaudit',opt))
+def remote():
+    try:client.discover('remoteaudit');return False,'unexpected connection'
+    except Exception as e:return 'offline' in str(e) or 'network' in str(e),str(e)
+check('remote_offline_denied',remote)
+# Real isolated browser origin and actual server receipt.
+class Site(BaseHTTPRequestHandler):
+    received=[]
+    def log_message(self,*args):pass
+    def do_GET(self):
+        if self.path.startswith('/slow'):
+            time.sleep(4)
+        if self.path.startswith('/redirect'):
+            self.send_response(302);self.send_header('Location','http://127.0.0.1:1/');self.end_headers();return
+        if self.path.startswith('/download'):
+            payload=b'audit download contents';ctype='application/octet-stream'
+        elif self.path.startswith('/login'):
+            payload=b'<title>Manual authentication</title><input type="password" aria-label="Password"><button>Submit</button>';ctype='text/html'
+        else:
+            payload=b"""<title>Audit Blue Kite Site</title><h1>Audit fixture</h1><input aria-label="Search"><button onclick="document.getElementById('status').innerText='Clicked marker'">Press me</button><p id="status">Unclicked</p><input type="file" aria-label="Audit file" onchange="document.getElementById('file-status').innerText=this.files[0].name"><p id="file-status">No file</p><a href="/download">Download data</a><form action="/submit" method="post"><input aria-label="Email draft" name="draft"><button>Submit draft</button></form>""";ctype='text/html'
+        self.send_response(200);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(payload)));self.end_headers()
+        with suppress(BrokenPipeError,ConnectionResetError):self.wfile.write(payload)
+    def do_POST(self):
+        data=self.rfile.read(int(self.headers.get('Content-Length','0')));self.received.append(data.decode(errors='replace'));self.send_response(200);self.end_headers();self.wfile.write(b'<title>Submitted</title>')
+server=ThreadingHTTPServer(('127.0.0.1',0),Site);threading.Thread(target=server.serve_forever,daemon=True).start()
+url=f'http://127.0.0.1:{server.server_port}'
+settings=config.load_settings();settings.network_mode='online';settings.browser_headless=True
+paths=list(Path.home().glob('.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell'))
+settings.browser_executable=str(paths[0]);config.save_settings(settings);approve_origin(url)
+peak=[0];stop_sample=threading.Event()
+def sample():
+    proc=psutil.Process()
+    while not stop_sample.wait(.05):
+        rss=0
+        for p in [proc,*proc.children(recursive=True)]:
+            try:rss+=p.memory_info().rss
+            except psutil.Error:pass
+        peak[0]=max(peak[0],rss)
+sampler=threading.Thread(target=sample);sampler.start()
+try:
+    check('browser_launch_title',success('browser__open',{'url':url},lambda r:'Audit Blue Kite Site' in r.text))
+    check('browser_read',success('browser__read',p=lambda r:r.data['title']=='Audit Blue Kite Site' and 'Audit fixture' in r.data['text'] and bool(r.data['links'])))
+    check('browser_inspect',success('browser__inspect',p=lambda r:'Press me' in r.text))
+    check('browser_fill',success('browser__fill',{'role':'textbox','name':'Search','value':'audit search'},lambda r:r.verification=='verified'))
+    check('browser_click',success('browser__click',{'role':'button','name':'Press me'}))
+    check('browser_click_observed',success('browser__read',p=lambda r:'Clicked marker' in r.data['text']))
+    (work/'upload.txt').write_text('safe audit payload')
+    check('browser_upload',success('browser__upload',{'role':'button','name':'Audit file','path':str(work/'upload.txt')}))
+    check('browser_upload_observed',success('browser__read',p=lambda r:'upload.txt' in r.data['text']))
+    check('browser_download',success('browser__download',{'url':url+'/download','path':str(work/'download.txt')},lambda r:(work/'download.txt').read_bytes()==b'audit download contents'))
+    check('browser_screenshot',success('browser__screenshot',{'path':str(work/'site.png')},lambda r:(work/'site.png').read_bytes().startswith(b'\x89PNG')))
+    check('browser_tab_new',success('browser__new_tab',{'url':url+'/second'}))
+    check('browser_tabs',success('browser__tabs',p=lambda r:len(r.data['tabs'])>=2))
+    check('browser_tab_switch',success('browser__switch_tab',{'index':0}))
+    check('browser_tab_close',success('browser__close_tab'))
+    check('browser_origin_block',denial('browser__open',{'url':'http://127.0.0.1:1/'}))
+    check('browser_redirect_block',denial('browser__open',{'url':url+'/redirect'}))
+    check('browser_login_page',success('browser__open',{'url':url+'/login'}))
+    check('browser_password_block',denial('browser__fill',{'role':'textbox','name':'Password','value':'synthetic-password'}))
+    check('browser_recover_navigation',success('browser__open',{'url':url}))
+    # Fail closed before submitting external form: controlled fixture observes no POST.
+    def no_submit():
+        r=call('browser__click',{'role':'button','name':'Submit draft'},False)
+        return bool(r.pending) and not Site.received,{'result':f(r),'post_received':Site.received}
+    check('browser_consequential_approval',no_submit)
+    def search():
+        s=config.load_settings();s.browser_search_url=url+'/?q={query}';config.save_settings(s)
+        r=call('browser__search',{'query':'kites'});return r.ok and 'Audit Blue Kite Site' in r.text,f(r)
+    check('browser_search_configured',search)
+    def cancel_browser():
+        token=Cancellation();res=[];th=threading.Thread(target=lambda:res.append(call('browser__open',{'url':url+'/slow'},cancel=token)));th.start();time.sleep(.5)
+        started=time.monotonic();token.cancel();th.join(7);ms=(time.monotonic()-started)*1000
+        # Worker owns cleanup; allow bounded completion before recovery.
+        deadline=time.monotonic()+10
+        while browser.lock.locked() and time.monotonic()<deadline:time.sleep(.1)
+        r=call('browser__open',{'url':url})
+        return not th.is_alive() and res and not res[0].ok and r.ok,{'cancel_ms':ms,'cancelled':f(res[0]) if res else None,'recovered':f(r),'lock_released':not browser.lock.locked()}
+    check('browser_cancel_recovery',cancel_browser)
+    check('browser_close',success('browser__close'))
+finally:
+    browser.close();stop_sample.set();sampler.join(2);server.shutdown();server.server_close();client.close_all()
+check('browser_peak_rss',lambda:(peak[0]>0,{'peak_process_tree_rss_bytes':peak[0],'post_cleanup_children':[(p.name(),p.pid) for p in psutil.Process().children(recursive=True)]}))

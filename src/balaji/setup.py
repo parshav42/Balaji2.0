@@ -37,11 +37,12 @@ def show_hardware(report: hardware.Hardware, output: Callable[[str], None] = pri
 def voice_readiness() -> dict[str, bool]:
     from . import voice
 
+    selected = config.load_settings().voice_name or voice.PIPER_VOICE
     return {
         "whisper": voice.WHISPER_BIN.is_file() and voice.WHISPER_MODEL.is_file(),
         "piper": (importlib.util.find_spec("piper") is not None
-                  and (voice.VOICE_DIR / f"{voice.PIPER_VOICE}.onnx").is_file()
-                  and (voice.VOICE_DIR / f"{voice.PIPER_VOICE}.onnx.json").is_file()),
+                  and (voice.VOICE_DIR / f"{selected}.onnx").is_file()
+                  and (voice.VOICE_DIR / f"{selected}.onnx.json").is_file()),
         "ffmpeg": shutil.which("ffmpeg") is not None,
         "playback": shutil.which("aplay") is not None,
     }
@@ -168,7 +169,7 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
         db.execute("SELECT 1").fetchone()
     output("SQLite database health: passed. Local document storage is initialized.")
     output("Speech readiness: " + ", ".join(f"{name} {'ready' if available else 'missing'}" for name, available in voice_readiness().items()))
-    output("Speech provisioning, wake-word training, approved directory indexing and MCP setup are planned for later phases.")
+    output("Use balaji setup --desktop for optional speech and desktop configuration, scope/index commands for approved directories, and mcp commands for integrations.")
     if (not ready or health.startswith("failed")) and not _yes(
             prompt, "Finish setup in limited mode and configure inference later?"):
         output("Setup progress saved. Run balaji setup to resume.")
@@ -177,3 +178,44 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
     config.save_settings(settings)
     output("Setup saved. Run balaji chat, balaji doctor or balaji setup to revisit configuration.")
     return True
+
+
+def configure_desktop(settings: config.Settings, prompt: Callable[[str], str] = input, output: Callable[[str], None] = print) -> None:
+    from pathlib import Path
+
+    from . import desktop_commands, voice
+
+    output("Native desktop readiness: " + ("Qt graphical session available" if desktop_commands.available() else "desktop optional dependencies or display unavailable"))
+    output("Speech readiness: " + ", ".join(f"{name}={ready}" for name, ready in voice_readiness().items()))
+    language = prompt("Speech language [en/hi/mr/auto, Enter to keep]: ").strip().lower()
+    if language in {"en", "hi", "mr", "auto"}:
+        settings = config.Settings.model_validate(settings.model_dump() | {"voice_language": language})
+    microphone = prompt("Microphone device [Enter for current]: ").strip()
+    if microphone:
+        settings.microphone = microphone
+    voice_name = prompt("Installed Piper voice name [Enter for current]: ").strip()
+    if voice_name:
+        settings.voice_name = voice_name
+    model = prompt("Trained local .npz or .onnx wake model [Enter to defer]: ").strip()
+    if model:
+        path = Path(model).expanduser().resolve()
+        if path.is_file() and path.suffix in {".npz", ".onnx"}:
+            settings.wake_model = str(path)
+            settings.wake_enabled = _yes(prompt, "Enable the local microphone wake listener?")
+        else:
+            output("Wake model unavailable. Training instructions are in docs/speech.md.")
+    config.save_settings(settings)
+    if _yes(prompt, "Test the configured microphone and Whisper model now?"):
+        try:
+            output("Recognized: " + voice.hear(3))
+        except (RuntimeError, OSError, ValueError) as exc:
+            output(f"Microphone/recognition unavailable: {exc}")
+    if _yes(prompt, "Play a short local speech diagnostic now?"):
+        try:
+            voice.speak("Balaji audio diagnostic.")
+            output("Audio playback command completed. Confirm you heard it.")
+        except (RuntimeError, OSError, ValueError) as exc:
+            output(f"Speech unavailable: {exc}")
+    if desktop_commands.available() and _yes(prompt, "Enable Balaji graphical startup at login?"):
+        desktop_commands.autostart(True)
+    output("Configuration saved. Run balaji doctor and balaji start. Speech and wake models must be installed separately with your authorization.")
