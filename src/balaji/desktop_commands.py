@@ -65,7 +65,7 @@ def start() -> dict:
     if status().get("running"):
         return {"running": True, "already_running": True}
     if not available():
-        raise ValueError("Install the desktop extra and start within a graphical session, or use balaji chat.")
+        raise ValueError("Run balaji setup and start within a graphical session, or use balaji chat.")
     config.private_directory(config.DATA_DIR)
     log = config.DATA_DIR / "desktop.log"
     fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

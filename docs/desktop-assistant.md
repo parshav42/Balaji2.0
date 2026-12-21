@@ -7,8 +7,8 @@ Balaji uses the existing local agent, memory, permission engine and tool executi
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e '.[desktop,voice,wake,browser,documents]'
-balaji setup --desktop
+pip install ./balaji_ai-0.1.0a1-py3-none-any.whl
+balaji setup
 balaji doctor --json
 balaji start
 balaji activate
@@ -16,7 +16,7 @@ balaji stop-task
 balaji stop
 ```
 
-A Python 3.12 compatible wake training backend is included; openWakeWord ONNX integration is also available on Python 3.11. Local model and speech weights require separate explicit installation/configuration. If GUI libraries are missing, use `balaji chat`. `balaji desktop` runs in the foreground. With a configured graphical session and desktop enabled, plain `balaji` starts the desktop assistant. `balaji activate` provides an activation fallback if the tray or global shortcuts are unavailable. `balaji status` and `balaji doctor` report local runtime readiness.
+A Python 3.12 compatible wake training backend is included; openWakeWord ONNX integration is also available on Python 3.11. Setup offers model downloads after approval. If GUI libraries are missing, use `balaji chat`. `balaji desktop` runs in the foreground. With a configured graphical session and desktop enabled, plain `balaji` starts the desktop assistant. `balaji activate` provides an activation fallback if the tray or global shortcuts are unavailable. `balaji status` and `balaji doctor` report local runtime readiness.
 
 For a hands-free session, configure a trained model using [speech setup](speech.md), enable wake detection, and start Balaji. Wake detection captures local audio only when explicitly enabled. The orb appears when activation is detected, follows listening/transcribing/thinking/executing/approval/speaking/completed/error states, and hides again when idle. Manual activation works without wake weights. The desktop's default shortcuts are Ctrl+Alt+Space and Ctrl+Alt+X, subject to X11 registration conflicts or Wayland GlobalShortcuts portal availability and user consent. Change `activate_shortcut` and `stop_shortcut` in settings to customize them. The tray or `balaji activate` / `balaji stop-task` remains available on unsupported compositors. The user can mute the microphone and pause the assistant.
 
@@ -94,7 +94,7 @@ Timezone defaults to the system IANA zone and can be overridden with the `timezo
 
 ## Phase 11 platform and speech verification
 
-On this Pantheon Wayland laptop the native Qt tool window took keyboard focus. The safe native fallback uses status notifications. The auto backend selects XWayland when the display and xcb-cursor library are available, remaining inside the current Wayland login session. The 54-pixel XWayland orb was observed with retained scratch-editor focus, real Piper time response and automatic hiding. The current compositor does not expose the GlobalShortcuts portal; set Ctrl+Alt+Space / Ctrl+Alt+X in the desktop keyboard settings to the installed `balaji activate` and `balaji stop-task` commands. See [Phase 11 manual verification](USER_MANUAL_VERIFICATION.md) for reproducible user-local dependency provisioning and actual remaining tests.
+On this Pantheon Wayland laptop the native Qt tool window took keyboard focus. The safe native fallback uses status notifications. The auto backend selects XWayland when the display and xcb-cursor library are available, remaining inside the current Wayland login session. The 54-pixel XWayland orb was observed with retained scratch-editor focus, real Piper time response and automatic hiding. The current compositor does not expose the GlobalShortcuts portal; set Ctrl+Alt+Space / Ctrl+Alt+X in the desktop keyboard settings to the installed `balaji activate` and `balaji stop-task` commands. See the [manual checklist](MANUAL_TEST_CHECKLIST.md) for desktop acceptance tests. Install the xcb cursor library from your Linux distribution if needed.
 
 Use `balaji voice-models list` and `balaji voice-models install en_US-ljspeech-medium` to discover and explicitly provision the reviewed Piper voice. The installer pins upstream file hashes, validates actual WAV synthesis and preserves existing files. Hindi/Marathi / automatic language uses an available multilingual tiny model or an explicitly configured `balaji voice-config --whisper-model PATH`. Actual tiny-model synthetic Hindi/Marathi recognition was inaccurate. The synthetic wake classifier failed hold-out acceptance and is disabled until human-labeled data are available.
 

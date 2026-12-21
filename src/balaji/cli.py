@@ -579,7 +579,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from .desktop_commands import available, desktop_environment
 
             if not available():
-                raise ValueError("Install the desktop extra in a graphical session, or use balaji chat.")
+                raise ValueError("Run balaji setup in a graphical session, or use balaji chat.")
             env = desktop_environment(settings)
             if env.get("QT_QPA_PLATFORM") != os.getenv("QT_QPA_PLATFORM") or env.get("LD_LIBRARY_PATH") != os.getenv(
                 "LD_LIBRARY_PATH"

@@ -52,7 +52,8 @@ def voice_readiness() -> dict[str, bool]:
 
     selected = config.load_settings().voice_name or voice.PIPER_VOICE
     return {
-        "whisper": voice.WHISPER_BIN.is_file() and voice.selected_whisper_model().is_file(),
+        "whisper": (voice.WHISPER_BIN.is_file() or importlib.util.find_spec("pywhispercpp") is not None)
+        and voice.selected_whisper_model().is_file(),
         "piper": (
             importlib.util.find_spec("piper") is not None
             and (voice.VOICE_DIR / f"{selected}.onnx").is_file()
@@ -68,150 +69,196 @@ def _yes(prompt: Callable[[str], str], message: str) -> bool:
 
 
 def run(settings: config.Settings, prompt: Callable[[str], str] = input, output: Callable[[str], None] = print) -> bool:
-    """Return true once the user finishes setup, including explicitly deferred inference."""
-    output("\nWelcome to Balaji AI. Your settings, memory and conversations are stored on this device.")
-    output(f"Settings: {config.SETTINGS_PATH}\nDatabase: {config.DB_PATH}")
-    report = hardware.detect()
-    show_hardware(report, output)
-
-    previous_selection = find_model(settings.model) if config.SETTINGS_PATH.exists() else None
-    settings = settings.model_copy(update={"setup_complete": False})
-    config.apply_settings(settings)
-
-    if not runtime.is_running():
-        if binary := runtime.binary_path(settings):
-            output(f"Ollama executable found: {binary}")
-        elif installer.supported() and settings.network_mode != "restricted":
-            if _yes(prompt, "Contact GitHub for official Ollama release information?"):
-                try:
-                    release = installer.release_info()
-                    output(
-                        f"Ollama {release.version}: {gib(release.size)} download; allow at least {gib(release.size * 4)} for installation."
-                    )
-                    if _yes(prompt, f"Download and install this verified release under {config.DATA_DIR / 'runtime'}?"):
-                        settings.ollama_binary = str(installer.install(release, output))
-                        config.save_settings(settings)
-                except installer.InstallError as exc:
-                    output(f"Installation unavailable: {exc}")
-        else:
-            output("Automatic Ollama installation is unavailable here. See https://ollama.com/download.")
-        if runtime.binary_path(settings) and not settings.auto_start_ollama:
-            settings.auto_start_ollama = _yes(prompt, "Allow Balaji to start a local Ollama server when needed?")
-            config.save_settings(settings)
+    import sqlite3
 
     try:
-        with runtime.ollama_session(settings) as running:
-            if running:
-                installed = runtime.installed_models()
-                output("Local Ollama is running.")
-            else:
-                installed = []
-                output("Local Ollama is unavailable. Inference can be configured later.")
-            installed_names = {item.name for item in installed}
-            spec, fits = recommend(report, installed_names)
-            output(
-                f"Recommended: {spec.name}, {spec.quantization}, download {gib(spec.download_bytes)}, context {spec.context_length} tokens."
-            )
-            if not fits:
-                output(
-                    "Available memory is currently below the estimate for even the smallest candidate. Close other applications before inference."
-                )
-            choices = catalog().models
-            for index, item in enumerate(choices, 1):
-                status = "installed" if item.name in installed_names else gib(item.download_bytes) + " download"
-                suitability = "fits current estimate" if fits_now(item, report) else "low available memory"
-                output(f"  {index}) {item.name} — {status}; {suitability}")
-            if previous_selection is not None:
-                spec = previous_selection
-                output(f"Saved model choice: {spec.name}.")
-            selection = prompt(f"Choose model number, or Enter for {spec.name}: ").strip()
-            while selection and (not selection.isdecimal() or not 1 <= int(selection) <= len(choices)):
-                selection = prompt("Enter a listed number, or Enter for the recommendation: ").strip()
-            if selection:
-                spec = choices[int(selection) - 1]
-            settings.model = spec.name
-            settings.context_length = spec.context_length
-            settings.keep_alive = "0s" if report.total_ram < 8 * hardware.GIB else "2m"
-            config.apply_settings(settings)
-            config.save_settings(settings)
-
-            selected = config.MODEL
-            if selected != settings.model:
-                output(f"Active BALAJI_MODEL environment override: {selected}")
-            chosen = find_model(selected)
-            ready = bool(
-                running and (runtime.model_verified(chosen, installed) if chosen else selected in installed_names)
-            )
-            if chosen and running and not ready and selected in installed_names:
-                output(
-                    "Installed model digest differs from the reviewed catalog; setup will only use the reviewed version."
-                )
-            if not ready and chosen and running and settings.network_mode != "restricted":
-                if report.free_model_disk < chosen.download_bytes + 256 * hardware.MIB:
-                    output("Insufficient estimated model storage. Free disk space, then retry setup.")
-                elif _yes(
-                    prompt, f"Download {chosen.name} ({gib(chosen.download_bytes)}) from the public Ollama registry?"
-                ):
-                    try:
-                        installer.check_registry_manifest(chosen.name, chosen.manifest_sha256)
-                        runtime.pull_model(chosen, output)
-                        ready = True
-                    except (installer.InstallError, runtime.RuntimeErrorLocal) as exc:
-                        output(f"Model download needs attention: {exc}")
-            elif settings.network_mode == "restricted" and not ready:
-                output("Restricted mode blocks network downloads.")
-
-            if (
-                ready
-                and settings.network_mode != "restricted"
-                and _yes(prompt, "Check internet connectivity using the public Ollama model registry?")
-            ):
-                try:
-                    installer.check_registry_manifest(spec.name, spec.manifest_sha256)
-                    output("Connectivity: public model registry reachable.")
-                except installer.InstallError as exc:
-                    output(f"Connectivity check: {exc}")
-            health = "unavailable"
-            if ready:
-                health = "model installed; inference untested"
-                if chosen and not fits_now(chosen, report):
-                    output("Inference health test may exhaust available RAM.")
-                if _yes(prompt, "Run a short local inference health test now?"):
-                    from . import inference
-
-                    try:
-                        reply = inference.chat([{"role": "user", "content": "Reply with the word OK."}])
-                        health = "passed" if reply.get("content", "").strip() else "failed: empty response"
-                    except (InferenceError, ValueError) as exc:
-                        health = f"failed: {exc}"
-            output(f"Inference health: {health}")
-    except runtime.RuntimeErrorLocal as exc:
-        ready = False
-        health = "unavailable"
-        output(str(exc))
-
-    if not _yes(prompt, "Initialize or open the local SQLite database?"):
-        output("Setup saved but incomplete. Run balaji setup to continue.")
+        return _guided(settings.model_copy(), prompt, output)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        output(f"Setup incomplete: {exc}. Correct the problem and run balaji setup to resume.")
         return False
+
+
+def _guided(settings: config.Settings, prompt: Callable[[str], str], output: Callable[[str], None]) -> bool:
+    from . import desktop_commands, provision, voice
+
+    output(f"Checking hardware. Local settings and memory live in {config.DATA_DIR}.")
+    report = hardware.detect()
+    show_hardware(report, output)
+    output("Checking system dependencies")
+    limited = bool(provision.system_checks(settings, output))
+    running = runtime.is_running()
+    installed = runtime.installed_models() if running else []
+    names = {item.name for item in installed}
+    binary = runtime.binary_path(settings)
+    release = None if running or binary else provision.ollama_release()
+    output(f"Ollama: {binary or ('running' if running else 'missing')}.")
+    output(
+        "Installed models: "
+        + (
+            ", ".join(sorted(names))
+            if running and names
+            else "none visible. Stopped services are rechecked before downloading."
+        )
+    )
+    choices = catalog().models
+    spec, _ = recommend(report, names)
+    if report.total_ram <= 4 * hardware.GIB:
+        spec = choices[0]
+    if config.SETTINGS_PATH.exists():
+        spec = find_model(settings.model) or spec
+    for i, candidate in enumerate(choices, 1):
+        status = "installed" if candidate.name in names else gib(candidate.download_bytes)
+        output(f"{i}) {candidate.name} · {status} · {candidate.ram_gib} GB RAM suggested")
+    choice = prompt(f"Choose model number or Enter for {spec.name}: ").strip()
+    while choice and choice not in {str(i) for i in range(1, len(choices) + 1)}:
+        choice = prompt("Enter a listed number or press Enter: ").strip()
+    if choice:
+        spec = choices[int(choice) - 1]
+    settings.model = spec.name
+    settings.context_length = spec.context_length
+    settings.keep_alive = "0s" if report.total_ram < 8 * hardware.GIB else "2m"
+    settings.setup_complete = False
+    config.apply_settings(settings)
+    chosen = find_model(config.MODEL)
+    files = provision.speech_files(settings)
+    missing = {path: item for path, item in files.items() if not provision.present(path, item)}
+    llm_size = chosen.download_bytes if chosen and chosen.name not in names else 0
+    archive_size = release.size if release else 0
+    speech_size = sum(item.size for item in missing.values())
+    output(
+        f"Ollama {release.version if release else 'local'} · MIT source, separate bundled library terms · {archive_size:,} bytes"
+    )
+    output(
+        f"{config.MODEL} · {catalog().license if chosen else 'external model, check its license'} · up to {llm_size:,} bytes"
+    )
+    output(
+        "Whisper tiny.en · MIT. Piper CLI · GPL-3.0-or-later. LJSpeech voice · MIT repository, public-domain corpus."
+    )
+    for path, item in files.items():
+        output(f"{item.version} · {f'{item.size:,} bytes' if path in missing else 'verified locally'}")
+    reserve = archive_size * 4 + speech_size + llm_size + (256 * hardware.MIB if llm_size else 0)
+    output(
+        f"Maximum download {archive_size + speech_size + llm_size:,} bytes. Allow {gib(reserve)} free disk, including extraction space."
+    )
+    output("Local document search uses no embedding download. Setup never records or plays microphone audio.")
+    restricted = settings.network_mode == "restricted"
+    if restricted:
+        output("Restricted mode blocks downloads. Only local resources will be used.")
+    approved = _yes(
+        prompt,
+        "Allow local Ollama startup as needed, local diagnostics and "
+        + ("no downloads?" if restricted else "the listed missing downloads from GitHub, Ollama and Hugging Face?"),
+    )
+    download = approved and not restricted
+    config.save_settings(settings)
+    output("Configuring local AI")
+    if approved:
+        if release and download:
+            settings.ollama_binary = str(installer.install(release, output))
+        if runtime.binary_path(settings):
+            settings.auto_start_ollama = True
+        config.save_settings(settings)
+    ready = False
+    if running or approved:
+        with runtime.ollama_session(settings) as online:
+            if online:
+                local = runtime.installed_models()
+                ready = runtime.model_verified(chosen, local) if chosen else any(m.name == config.MODEL for m in local)
+                if chosen and not ready and any(m.name == chosen.name for m in local):
+                    raise installer.InstallError(
+                        "Local model digest differs from catalog. Review the installed model or choose another"
+                    )
+                if chosen and download and llm_size and not ready:
+                    if report.free_model_disk < llm_size + 256 * hardware.MIB:
+                        raise installer.InstallError(
+                            "Insufficient model storage. Free space in Ollama's model directory"
+                        )
+                    installer.check_registry_manifest(chosen.name, chosen.manifest_sha256)
+                    runtime.pull_model(chosen, output)
+                    ready = True
+                if ready and approved and chosen:
+                    if fits_now(chosen, hardware.detect()):
+                        from . import inference
+
+                        try:
+                            reply = inference.chat([{"role": "user", "content": "Reply with the word OK."}])
+                            if not reply.get("content", "").strip():
+                                raise ValueError("empty inference response")
+                            output("Local inference returned a response.")
+                        except (InferenceError, ValueError) as exc:
+                            output(f"Inference check failed: {exc}. Run balaji doctor.")
+                            limited = True
+                    else:
+                        output("Low available memory. Close applications and run balaji benchmark to test inference.")
+                        limited = True
+    if not ready and not running and not binary and not release:
+        output("Automatic Ollama installation needs Linux x86-64 or ARM64. See https://ollama.com/download.")
+    if not ready:
+        output("Local inference unavailable. Start Ollama or rerun balaji setup to install a reviewed model.")
+        limited = True
+    for title, is_whisper in (("Preparing English speech recognition", True), ("Preparing voice synthesis", False)):
+        output(title)
+        for path, item in missing.items():
+            if (item == provision.WHISPER) == is_whisper and download:
+                provision.fetch(path, item, output)
+    output("Configuring desktop orb")
+    if not desktop_commands.available():
+        output("No Qt graphical session detected. Sign into a Linux desktop before balaji start.")
+        limited = True
+    elif desktop_commands.desktop_environment(settings).get("QT_QPA_PLATFORM", "") == "wayland" or (
+        report.session_type == "wayland" and desktop_commands.dependencies()["selected_backend"] == "auto"
+    ):
+        output(
+            "Native Wayland hides the orb. Use X11 or install XWayland and the XCB cursor library, then restart Balaji."
+        )
+        limited = True
+    output("Checking microphone")
+    if voice.input_muted(settings.microphone):
+        output(voice.MUTED_INPUT)
+        limited = True
+    if not report.microphone:
+        output("Input unconfirmed. Check system sound settings and arecord -l.")
+        limited = True
+    output("Checking speaker")
+    if not report.speaker:
+        output("Output unconfirmed. Check system sound settings and aplay -l.")
+        limited = True
+    output("Running functionality tests")
     storage.init_db()
     with storage.connection() as db:
         db.execute("SELECT 1").fetchone()
-    output("SQLite database health: passed. Local document storage is initialized.")
-    output(
-        "Speech readiness: "
-        + ", ".join(f"{name} {'ready' if available else 'missing'}" for name, available in voice_readiness().items())
-    )
-    output(
-        "Use balaji setup --desktop for optional speech and desktop configuration, scope/index commands for approved directories, and mcp commands for integrations."
-    )
-    if (not ready or health.startswith("failed")) and not _yes(
-        prompt, "Finish setup in limited mode and configure inference later?"
-    ):
-        output("Setup progress saved. Run balaji setup to resume.")
-        return False
+    output("SQLite passed.")
+    speech = voice_readiness()
+    if not all(speech.values()):
+        output(
+            "Speech missing: "
+            + ", ".join(k for k, v in speech.items() if not v)
+            + ". Install missing utilities and rerun balaji setup."
+        )
+        limited = True
+    elif approved and settings.voice_language == "en":
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            try:
+                voice.synthesize("What time is it?", root / "sample.wav")
+                voice.convert_audio(root / "sample.wav", root / "input.wav")
+                text = voice.transcribe(root / "input.wav", root / "result")
+                if text.lower().strip(" .?!") != "what time is it":
+                    raise ValueError(f"unexpected synthetic transcript {text!r}")
+                output("Local synthetic speech round trip passed.")
+            except (RuntimeError, OSError, ValueError, InferenceError) as exc:
+                output(f"Speech test failed: {exc}. Check balaji doctor and balaji voice --debug.")
+                limited = True
     settings.setup_complete = True
     config.save_settings(settings)
-    output("Setup saved. Run balaji chat, balaji doctor or balaji setup to revisit configuration.")
+    output(
+        "Setup completed"
+        + (" in limited mode" if limited else "")
+        + ". Run balaji start, then balaji activate. Use balaji doctor for details."
+    )
     return True
 
 
@@ -263,5 +310,5 @@ def configure_desktop(
     if desktop_commands.available() and _yes(prompt, "Enable Balaji graphical startup at login?"):
         desktop_commands.autostart(True)
     output(
-        "Configuration saved. Run balaji doctor and balaji start. Speech and wake models must be installed separately with your authorization."
+        "Configuration saved. Run balaji doctor and balaji start. Wake activation requires a separately trained model."
     )

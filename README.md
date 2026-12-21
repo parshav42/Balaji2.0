@@ -1,95 +1,141 @@
-# Balaji AI
+![The BALAJI AI saffron orb appearing and fading in a loop](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-orb-loop.gif)
 
-A privacy-first personal AI assistant for local computers. Balaji uses Ollama for on-device inference, SQLite for conversation and task persistence, and a local document knowledge base. Linux is the initial target.
+# BALAJI AI
 
-**Development status:** The master implementation includes a native Linux orb, local voice and custom wake training, scoped Linux tools, advanced memory and indexing, dedicated browser tools, generated documents, scheduling and authenticated dashboard management. The local installed-model benchmark and controlled browser/desktop fixtures pass. Physical wake-word, audio, Wayland placement and focus acceptance require target-device verification. See [implementation status](docs/IMPLEMENTATION_STATUS.md) and the [master report](docs/MASTER_IMPLEMENTATION_REPORT.md).
+**Intelligence without the cloud.**
 
-## Install and launch
+[![PyPI](https://img.shields.io/pypi/v/balaji-ai?label=PyPI&color=F28C18)](https://pypi.org/project/balaji-ai/)
+[![Python](https://img.shields.io/pypi/pyversions/balaji-ai?color=F28C18)](https://pypi.org/project/balaji-ai/)
+[![Linux](https://img.shields.io/badge/platform-Linux-F28C18)](https://github.com/parshav42/Balaji2.0)
+[![Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-white)](https://github.com/parshav42/Balaji2.0/blob/main/LICENSE)
+[![Alpha](https://img.shields.io/badge/release-alpha-F28C18)](https://github.com/parshav42/Balaji2.0/releases)
+[![Local inference](https://img.shields.io/badge/inference-on--device-F28C18)](https://github.com/parshav42/Balaji2.0)
+[![Offline by default](https://img.shields.io/badge/network-offline%20by%20default-white)](https://github.com/parshav42/Balaji2.0/blob/main/SECURITY.md)
 
-Python 3.11 or 3.12 is recommended. The package is being prepared for PyPI and has not been published as part of this work.
+![BALAJI AI — Intelligence without the cloud](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-banner.png)
 
-From this checkout:
+> **Experimental Linux alpha.** BALAJI AI is a local-first desktop and chat assistant. It can make mistakes; review every proposed action. No public PyPI release has been made yet.
+
+## Meet BALAJI
+
+Use local models and native tools from a terminal, web dashboard, or a small voice orb. Basic commands such as checking the time or listing tasks work without an LLM. Writing data or performing external actions stays behind explicit permissions and approval.
+
+### What it can do
+
+- Chat in the terminal or local dashboard, stream responses, and cancel an active request.
+- Keep tasks, notes, reminders, approvals, and conversations in a local SQLite database.
+- Search explicitly approved TXT, Markdown, and PDF documents. Keyword search works without embeddings; optional embeddings use local Ollama.
+- Use Linux push-to-talk voice with local Whisper transcription and Piper speech. Raw microphone recordings are not retained by default.
+- Request scoped desktop, filesystem, document, and browser tools. Review application launch proposals and approve actions before they run.
+- Create text documents, spreadsheets, or simple presentations; merge PDFs (annotations and forms are not preserved).
+- Connect optional MCP servers only after explicit registration and approval. Remote HTTPS connections require online mode.
+
+## See it running
+
+These are genuine screenshots captured from the packaged interfaces served by a running local BALAJI instance. They show an isolated, empty demo profile; the screenshots have not been fabricated or retouched.
+
+**Local dashboard**
+
+![BALAJI local dashboard running on localhost](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-dashboard.png)
+
+**Chat workspace**
+
+![BALAJI chat workspace running locally](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-chat.png)
+
+## How it works
+
+Requests pass from the CLI, desktop orb, or local dashboard through a bounded agent and shared permission boundary. Local inference uses Ollama over loopback HTTP. Native tools run under the current operating-system user; approved remote MCP tools are an explicit opt-in.
+
+![Static BALAJI AI local-first architecture diagram](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-architecture.png)
+
+The database and settings remain on your device. SQLite data is plaintext, so protect your account and backups. BALAJI is not an operating-system sandbox.
+
+## Install
+
+The project is in alpha and is **not yet published on PyPI**. After an approved release, install it in a virtual environment:
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
-pip install .
-balaji
+python -m pip install --pre balaji-ai==0.1.0a2
+balaji setup
+balaji doctor
+balaji start
+balaji activate
 ```
 
-For the native assistant install optional groups using `pip install -e '.[desktop,voice,wake,browser,documents]'`. See [native desktop instructions](docs/desktop-assistant.md).
+For externally managed Linux Python installations, `pipx install --pre balaji-ai==0.1.0a2` is an alternative. The PyPI install command will work after publication approval; no upload or release is implied by this README.
 
-Once released, the intended installation is `pip install balaji-ai`.
+### Hardware and downloads
 
-The first launch opens guided setup. Balaji detects available RAM, CPU, GPU, disk, audio devices, desktop and Ollama availability, and recommends a local quantized model. With approval, setup can install a checksum-verified Ollama runtime in your own directory on supported Linux architectures and pull a reviewed model. Existing local Ollama installations and compatible models are reused. The wizard can be repeated with `balaji setup` and saves progress before downloads. It supports finishing in limited mode when inference is unavailable.
+- 64-bit Linux and Python 3.11 or newer are required. Python 3.11 and 3.12 are the tested/classified versions; compatibility on newer versions depends on upstream wheels.
+- A GPU is optional. The reference setup is x86-64 with 4 GB RAM; under memory pressure, model inference or browser work may be declined.
+- Allow about 10 GB of free disk for installation and a fresh setup, including temporary extraction. Browser engines need additional space.
+- The package installs Python dependencies. Models and the Ollama runtime are separate, downloaded only during guided setup after review and approval. A small reference setup provisions Qwen3 0.6B, Whisper tiny.en, and Piper LJSpeech medium. Download sizes vary by architecture and availability.
+- The desktop orb requires a graphical Linux session with X11 or XWayland and Qt system libraries. Voice additionally requires audio utilities, FFmpeg, a microphone, and working audio output.
 
-Setup defaults to offline operation. In limited mode, terminal commands such as /time, /tasks, /memory, /remember, /search and /status continue to work locally. Public downloads require separate consent, and no operating-system packages are installed with administrator privileges. On Windows/macOS, runtime installation remains manual and the full product has yet to be tested on those platforms.
+Setup prints proposed system-package commands for review; normal operation runs as your user. Review [third-party licenses](https://github.com/parshav42/Balaji2.0/blob/main/docs/third-party-licenses.md) before approving downloads. No cloud account, API key, or subscription is required for local inference.
 
-## Commands
+## Privacy architecture
 
-| Command | Function |
+- **Local by default:** inference uses loopback Ollama. A BALAJI-started Ollama process disables cloud features; an independently running Ollama service has its own settings.
+- **Network is deliberate:** setup downloads require consent. Remote MCP requires an approved server and explicit online mode; browser tools use a dedicated profile and approved origins.
+- **Actions are gated:** scoped permissions, argument validation, approvals, cancellation, outcome checks, and metadata-only audit records share a central execution boundary.
+- **Your data stays local:** settings and SQLite records are stored in your user data directory. Database contents are plaintext; keep backups private.
+- **Not a sandbox:** native tools and approved subprocesses have the permissions of your OS user. Use synthetic data when evaluating the alpha.
+
+Read the [security policy](https://github.com/parshav42/Balaji2.0/blob/main/SECURITY.md) before enabling integrations.
+
+## CLI
+
+| Command | Purpose |
 | --- | --- |
-| `balaji` | Guided setup, then native desktop when available or terminal fallback |
-| `balaji chat` | Explicit headless terminal assistant |
-| `balaji start`, `balaji activate`, `balaji stop-task`, `balaji stop` | Manage the native desktop and emergency cancellation |
-| `balaji dashboard` | Open the authenticated secondary dashboard |
-| `balaji scope`, `balaji index`, `balaji memory-config`, `balaji schedule`, `balaji workflow` | Manage approved scopes, memory and persistent local workflows |
-| `balaji setup --desktop` | Configure optional speech and native desktop |
-| `balaji setup` | Revisit guided configuration and model provisioning |
-| `balaji doctor` | Show hardware, dependency and runtime diagnostics |
-| `balaji doctor --json` | Machine-readable diagnostics |
-| `balaji status` | Local configuration and runtime readiness |
-| `balaji config` | Inspect persisted settings and data paths |
-| `balaji models list` | List the reviewed catalog and installed models |
-| `balaji models select qwen3:0.6b` | Save model selection; use setup if a download is needed |
-| `balaji models fallback qwen3:0.6b` | Authorize that reviewed model for smaller installed-model fallback |
-| `balaji models fallback --clear` | Revoke automatic fallback authorization |
-| `balaji benchmark` | Measure the configured local model with a synthetic prompt |
-| `balaji benchmark --cancel` | Also measure client cancellation and recovery |
-| `balaji offline` | Save the offline preference |
-| `balaji offline --restricted` | Block setup downloads as well |
-| `balaji tools list`, `balaji tools inspect TOOL_ID` | List and inspect registered tools |
-| `balaji tools enable TOOL_ID`, `balaji tools disable TOOL_ID` | Manage tool availability |
-| `balaji tools run TOOL_ID --args '{}'` | Execute through the permission and verification workflow |
-| `balaji mcp list`, `balaji mcp status`, `balaji mcp doctor` | Inspect registrations and check MCP health |
-| `balaji mcp connect SERVER_ID`, `balaji mcp disconnect SERVER_ID` | Manage approved connections |
-| `balaji mcp serve` | Export approved Balaji capabilities over stdio |
-| `balaji permissions list`, `balaji permissions revoke TOOL_ID` | Review or revoke scoped permissions |
-| `balaji audit list`, `balaji audit inspect EXECUTION_ID` | Inspect redacted execution history |
-| `balaji online` | Allow explicitly approved remote HTTPS MCP servers |
-| `balaji web` | Launch local dashboard at http://127.0.0.1:8000 |
-| `balaji voice` | Existing Linux push-to-talk mode, with speech prerequisites installed |
-| `balaji --help` | List currently implemented commands |
+| `balaji --help` | List implemented commands |
+| `balaji setup` | Review hardware, dependencies, and local model provisioning |
+| `balaji doctor` / `balaji doctor --json` | Diagnose the environment |
+| `balaji start`, `balaji activate`, `balaji stop-task`, `balaji stop` | Start, activate, cancel, or stop the desktop assistant |
+| `balaji chat` | Start an interactive terminal session |
+| `balaji dashboard` / `balaji web --port 8000` | Open or serve the local dashboard |
+| `balaji status`, `balaji config` | Inspect readiness and local configuration |
+| `balaji models list`, `balaji models select MODEL` | Review and select a local model |
+| `balaji scope list`, `balaji scope add PATH` | Manage approved filesystem roots |
+| `balaji index list`, `balaji index add PATH` | Manage approved document indexing |
+| `balaji tools list`, `balaji tools inspect TOOL_ID` | Review available tools |
+| `balaji permissions list`, `balaji permissions revoke TOOL_ID` | Review or revoke tool grants |
+| `balaji mcp list`, `balaji mcp status`, `balaji mcp doctor` | Inspect MCP registrations and health |
+| `balaji schedule list`, `balaji workflow list` | Review local schedules and workflows |
+| `balaji offline --restricted` / `balaji online` | Set network preferences |
+| `balaji audit list`, `balaji benchmark` | Inspect execution metadata or measure local inference |
 
-Settings and new database files live in your application data directory (`~/.local/share/balaji-ai` on Linux, or the directory specified by `BALAJI_HOME`). Existing source checkouts with `data/balaji.sqlite3` continue using that database unless you set an alternate data directory. `BALAJI_MODEL`, `BALAJI_DB`, `BALAJI_OLLAMA_URL` and `BALAJI_EMBED_MODEL` remain optional advanced overrides. The inference engine refreshes available resources and budgets context before loading a model. Newly requested models have bounded retention, with immediate release requested on low-memory profiles. Already resident shared models retain the service's policy. Swapping is excluded from the memory budget.
+Use `balaji voice` for manual push-to-talk after speech setup. Wake-word activation is off by default and no wake model ships with this alpha.
 
-Terminal chat streams replies as they arrive. Press **Ctrl+C during generation** to stop and return to the same prompt. Both browser clients support stopping an active request. Incomplete answers are excluded from completed conversation history. Unambiguous local commands such as "What time is it?", "Show my tasks", "Show my saved memories", "Check system status" and "Search my documents for SQLite" work without LLM generation. Existing write commands retain explicit approvals.
+## Known limitations
 
-Automatic fallback requires a smaller, installed and explicitly authorized reviewed model. Use the fallback command above to grant permission. Model selection in settings remains unchanged when a fallback is used. If no model safely fits, the CLI returns an actionable explanation and local commands remain usable.
+- English speech recognition is inconsistent, especially for short application names. Retry or use text chat, and deny incorrect proposals.
+- Wake-word activation is disabled by default. Physical microphone and speaker performance depends on the host.
+- Native Wayland support is incomplete. Orb placement, global shortcuts, focus, and window observation vary by compositor; XWayland may be needed.
+- A 4 GB machine can refuse inference or browser work under memory pressure. Model answers and multi-step plans can be wrong.
+- A desktop launch can be accepted without independent confirmation that the application window opened. Already completed actions cannot be undone by cancellation.
+- Local chat, settings, and document data are plaintext SQLite. Debug output may reveal transcripts, arguments, or results.
+- The application targets a single local user. Multi-user authentication and OS-level isolation are not provided.
 
-## Current capabilities
+See the [alpha release notes](https://github.com/parshav42/Balaji2.0/blob/main/RELEASE_NOTES.md) and [security policy](https://github.com/parshav42/Balaji2.0/blob/main/SECURITY.md) before testing.
 
-- Local streamed terminal and dashboard chat, cancellation, resource-aware provider and context budgeting, bounded agent loop and explicit approval of memory/task modifications.
-- SQLite-backed chat history, notes, tasks and approval state.
-- Local TXT, Markdown and PDF ingestion from dashboard uploads, keyword retrieval and optional local Ollama embeddings.
-- Linux voice through whisper.cpp, FFmpeg and Piper with no default retention of raw microphone recordings. Use `pip install '.[voice]'` for the Piper Python dependency. Install compatible local weights and audio dependencies using the [speech instructions](docs/speech.md). Hands-free voice uses a configured local wake model and remains optional.
-- The original React/Vite chat source remains under `frontend/`. Run `uvicorn main:app --host 127.0.0.1 --port 8000` and `npm run dev` in that directory after installing its dependencies. React uses session-bound agent chat and includes a Tools & activity view for registry, MCP, permissions, approvals and execution history. The legacy stateless API remains available for existing clients. The packaged dashboard at the backend root supports history, streaming, documents, approvals, voice and tool management.
+## Contributing
 
-## Security and privacy
-
-The application uses loopback Ollama endpoints and refuses redirects and HTTP proxies for them. A Balaji-started Ollama process disables cloud features and is stopped when that foreground session exits. An already running Ollama service uses its own settings; disable Ollama cloud features in that service for local-only usage. Catalog models are local quantized model weights.
-
-The web interface is intended for a single local user. It requires the local owner token or authenticated browser session by default, with origin/host validation, browser-bound approvals and a centralized tool permission boundary. Multi-user authentication remains future work. Keep it on localhost. Existing memory and document storage is plaintext SQLite. See [SECURITY.md](SECURITY.md) and [the audit](docs/repository-audit.md).
-
-## Development
+Contributions and reproducible reports are welcome. Use synthetic data, keep databases, model files, recordings, credentials, and personal documents out of commits, and include focused tests for behavior changes.
 
 ```bash
-pip install -e '.[dev]'
+python -m pip install -e '.[dev]'
 python -m pytest -q
+python -m ruff check src/balaji tests
+python -m mypy src/balaji --follow-imports=silent --ignore-missing-imports
 python -m build
-python -m twine check dist/*
+python -m twine check --strict dist/*.whl dist/*.tar.gz
 ```
 
-For custom tools, local MCP examples and permission configuration, see [Phase 3 guide](docs/phase3-tools.md). See [inference engine](docs/inference-engine.md), [resource management](docs/resource-management.md), [benchmark results](docs/benchmark-results.md), [implementation plan](docs/implementation-plan.md), [progress](PROGRESS.md), [architecture decisions](docs/decisions/0001-package-and-runtime.md), and [contributing](CONTRIBUTING.md).
+Read [contribution guidance](https://github.com/parshav42/Balaji2.0/blob/main/CONTRIBUTING.md), [architecture](https://github.com/parshav42/Balaji2.0/blob/main/docs/architecture.md), and the [Apache 2.0 license](https://github.com/parshav42/Balaji2.0/blob/main/LICENSE). Third-party assets retain their own terms.
 
-Original Balaji code is licensed under Apache 2.0. See [LICENSE](LICENSE) and [third-party inventory](docs/third-party-licenses.md).
+---
+
+**BALAJI AI** · Intelligence without the cloud. · Built for local control.

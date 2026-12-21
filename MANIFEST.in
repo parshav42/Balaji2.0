@@ -1,6 +1,12 @@
-include SECURITY.md CONTRIBUTING.md CHANGELOG.md PROGRESS.md
+include RELEASE_NOTES.md SECURITY.md CONTRIBUTING.md CHANGELOG.md PROGRESS.md
 include main.py server.py voice.py run_linux.sh requirements*.txt .env.example
-recursive-include docs *.md
+recursive-exclude docs *
+include docs/architecture.md docs/desktop-assistant.md docs/speech.md docs/phase3-tools.md
+include docs/inference-engine.md docs/resource-management.md docs/third-party-licenses.md
+include docs/benchmark-results.md docs/implementation-plan.md docs/decisions/0001-package-and-runtime.md
+include docs/repository-audit.md docs/phase3-report.md docs/MANUAL_TEST_CHECKLIST.md
+include docs/IMPLEMENTATION_STATUS.md docs/MASTER_IMPLEMENTATION_REPORT.md
+recursive-include docs/assets *.png *.gif
 recursive-include examples *.md *.py
 recursive-include scripts *.py
 recursive-include models *.md
@@ -10,4 +16,4 @@ include frontend/index.html frontend/package*.json frontend/vite.config.js
 recursive-include llm *.py
 prune frontend/node_modules
 prune frontend/dist
-global-exclude *.pyc *.sqlite3 *.sqlite3-wal *.sqlite3-shm
+global-exclude *.pyc *.sqlite3 *.sqlite3-wal *.sqlite3-shm *.log *.wav *.mp3 *.onnx *.bin *.db *.pem *.key

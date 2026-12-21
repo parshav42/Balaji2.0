@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from anyio import CancelScope, create_task_group, to_thread
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
@@ -76,7 +77,7 @@ async def reject_cross_origin_writes(request: Request, call_next):
         and not api_auth.authorized(request.headers.get("authorization"), request.cookies.get(api_auth.COOKIE))
     ):
         return JSONResponse(status_code=401, content={"detail": "Local operator authentication required"})
-    if request.url.path == "/" or request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/chat/") or request.url.path == "/" or request.url.path.startswith("/api/"):
         authority, cookie = state.browser_caller(request.cookies.get("balaji_caller"))
         request.state.authority = authority
         response = await call_next(request)
@@ -90,6 +91,7 @@ async def reject_cross_origin_writes(request: Request, call_next):
 
 
 WEB_ROOT = Path(__file__).parent / "web"
+app.mount("/chat", StaticFiles(directory=WEB_ROOT / "chat", html=True), name="chat")
 
 
 class LoginIn(BaseModel):

@@ -1,6 +1,8 @@
 # Security policy
 
-Balaji AI is in master implementation development. Report suspected vulnerabilities privately to the repository maintainer using GitHub's private vulnerability reporting if enabled. Include the version, affected operation and reproduction steps with synthetic data. Avoid placing personal records, tokens or credentials in issue reports.
+Balaji AI is an experimental alpha. Report suspected vulnerabilities privately to the repository maintainer using GitHub's private vulnerability reporting if enabled. Include the version, affected operation and reproduction steps with synthetic data. Avoid placing personal records, tokens or credentials in issue reports.
+
+Debug mode can display complete speech transcripts, tool arguments and results. Keep terminal output, SQLite files, model assets and screenshots private. Do not attach raw diagnostic output to public issues. Use synthetic examples. Desktop launch confirmation authorizes the installed application, which runs with your user permissions. Review the target each time.
 
 ## Current security boundary
 

@@ -282,25 +282,25 @@ def selected_whisper_model() -> Path:
 
 def transcribe(wav_path: Path, output_stem: Path, *, cancel: Cancellation | None = None) -> str:
     model = selected_whisper_model()
-    if not WHISPER_BIN.is_file():
-        raise VoiceSetupError(f"whisper-cli missing: {WHISPER_BIN}. Build whisper.cpp first.")
+    external = WHISPER_BIN.is_file() and os.access(WHISPER_BIN, os.X_OK)
     if not model.is_file():
-        raise VoiceSetupError(f"Whisper model missing: {model}. Download tiny.en first.")
+        raise VoiceSetupError(f"Whisper model missing: {model}. Run balaji setup.")
     language = config.load_settings().voice_language
     if language != "en" and ".en." in model.name:
         raise VoiceSetupError("Select a multilingual Whisper model for Hindi, Marathi or auto detection.")
     with workload("speech recognition", cancel):
         command = [
-            str(WHISPER_BIN),
+            *(
+                [str(WHISPER_BIN), "-otxt", "-ojf", "-nt"]
+                if external
+                else [sys.executable, "-m", "balaji.whisper_worker"]
+            ),
             "-m",
             str(model),
             "-f",
             str(wav_path),
-            "-otxt",
-            "-ojf",
             "-of",
             str(output_stem),
-            "-nt",
             "-l",
             language,
         ]
@@ -317,7 +317,7 @@ def transcribe(wav_path: Path, output_stem: Path, *, cancel: Cancellation | None
             execute(command, label="Whisper transcription")
     transcript_file = Path(str(output_stem) + ".txt")
     if not transcript_file.exists():
-        raise VoiceSetupError("Whisper finished but did not write the transcript. Test whisper-cli manually.")
+        raise VoiceSetupError("Whisper finished but did not write the transcript. Run balaji doctor.")
     text = transcript_file.read_text(encoding="utf-8").strip()
     debug_log(f"whisper transcription={text!r}")
     if text and language == "en":

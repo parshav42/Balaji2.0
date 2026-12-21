@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from urllib import request
 from urllib.parse import urlsplit
@@ -25,6 +26,11 @@ PUBLIC_HOSTS = {
     "objects.githubusercontent.com",
     "github-releases.githubusercontent.com",
     "registry.ollama.ai",
+    "huggingface.co",
+    "us.aws.cdn.hf.co",
+    "cas-bridge.xethub.hf.co",
+    "cdn-lfs.hf.co",
+    "cdn-lfs-us-1.hf.co",
 }
 
 
@@ -35,14 +41,24 @@ class InstallError(RuntimeError):
 class PublicRedirect(request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         parsed = urlsplit(newurl)
-        if parsed.scheme != "https" or parsed.hostname not in PUBLIC_HOSTS or parsed.username:
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname not in PUBLIC_HOSTS
+            or parsed.username is not None
+            or parsed.port not in (None, 443)
+        ):
             raise InstallError("The download redirected outside the approved public hosts.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open_public(url: str, headers: dict | None = None, timeout: int = 30):
+def _open_public(url: str, headers: dict | None = None, timeout: int = 90):
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in PUBLIC_HOSTS or parsed.username:
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in PUBLIC_HOSTS
+        or parsed.username is not None
+        or parsed.port not in (None, 443)
+    ):
         raise InstallError("Unapproved download origin.")
     req = request.Request(url, headers={"User-Agent": "Balaji-AI-setup", **(headers or {})})
     return request.build_opener(request.ProxyHandler({}), PublicRedirect()).open(req, timeout=timeout)
@@ -96,7 +112,7 @@ def check_registry_manifest(model_name: str, expected_digest: str) -> None:
             catalog().registry + tag, {"Accept": "application/vnd.docker.distribution.manifest.v2+json"}, timeout=10
         ) as response:
             actual = hashlib.sha256(response.read(1024 * 1024)).hexdigest()
-    except OSError as exc:
+    except (OSError, HTTPException) as exc:
         raise InstallError("The public model registry is unreachable. Retry when connected.") from exc
     if actual != expected_digest:
         raise InstallError("The upstream model manifest changed. Update the reviewed model catalog before downloading.")
@@ -134,10 +150,10 @@ def download(release: Release, destination: Path, progress: Callable[[str], None
                     handle.write(block)
                     percent = offset * 100 // release.size
                     if percent != last_percent:
-                        progress(f"Ollama archive {percent}%")
+                        progress(f"{release.version} {percent}%")
                         last_percent = percent
-    except OSError as exc:
-        raise InstallError("Archive download interrupted. Re-run setup to resume.") from exc
+    except (OSError, HTTPException) as exc:
+        raise InstallError(f"Download interrupted ({exc}). Re-run balaji setup to resume.") from exc
     if offset != release.size:
         raise InstallError("Archive download is incomplete. Re-run setup to resume.")
     if digest_file(destination) != release.sha256:

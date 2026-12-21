@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.0-alpha.2 · README and packaging refresh
+
+- Refreshed the GitHub/PyPI landing page with original branding, static architecture artwork, and genuine application screenshots.
+- Prepared package metadata for the next TestPyPI candidate. No runtime behavior changed.
+
+## v0.1.0-alpha.1 · Experimental prerelease
+
+- Added Linux push-to-talk, a compact desktop orb, approved app launches and local diagnostics.
+- Added scoped document workflows, local recall, a dedicated browser and bounded desktop recovery.
+- See [release notes](RELEASE_NOTES.md) for compatibility, privacy and known limitations.
+
 ## Phase 3 — 2026-12-20
 
 - Added a shared native/MCP tool registry, SDK, scoped authorization and durable execution/verification lifecycle.

@@ -1,16 +1,6 @@
-# Optional local voice
+# Local voice
 
-Balaji retains the Linux push-to-talk and dashboard voice pipeline and supports configurable local speech, hands-free wake detection and custom wake-model training. The hands-free setup below requires a trained model and suitable speech weights.
-
-Use an existing whisper.cpp and FFmpeg installation if available. Build instructions and multilingual model choices are provided by [whisper.cpp](https://github.com/ggml-org/whisper.cpp). The default expects the executable at `~/whisper.cpp/build/bin/whisper-cli` and `ggml-tiny.en.bin` under its models directory.
-
-Install Piper in the same Python environment as Balaji:
-
-```bash
-pip install '.[voice]'
-```
-
-Use `balaji config` to locate the Balaji application data folder. With your approval to download the voice, download `en_US-ljspeech-medium` into its `voices` subdirectory using Piper's [voice download command](https://github.com/OHF-Voice/piper1-gpl). That model is based on public-domain recordings according to the upstream [training lineage inventory](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md). Keep its model card with the voice files. The matching ONNX and JSON files are required.
+Run `balaji setup` for English speech. The Python installation includes Piper and pywhispercpp. Setup checks for existing files, then offers to download missing English weights with your approval. A local whisper.cpp executable at `~/whisper.cpp/build/bin/whisper-cli` and an existing `~/whisper.cpp/models/ggml-tiny.en.bin` remain supported. Wake activation is disabled by default.
 
 Existing speech paths can be overridden with `BALAJI_WHISPER_BIN`, `BALAJI_WHISPER_MODEL`, `BALAJI_VOICE_DIR` and `BALAJI_PIPER_VOICE`. For Linux microphone capture, the default is ALSA; use `BALAJI_AUDIO_BACKEND=pulse` with PipeWire/PulseAudio where appropriate.
 
@@ -29,7 +19,7 @@ For one-turn-at-a-time physical microphone testing with the full desktop capture
 
 ## Phase 6 hands-free mode
 
-Install optional voice and wake extras with `pip install '.[voice,wake]'`. Configure an existing multilingual whisper.cpp model with `BALAJI_WHISPER_MODEL`. Select `balaji voice-config --language en` (or `hi`, `mr`, `auto` with multilingual weights), `--microphone DEVICE`, `--voice VOICE_NAME`, and `--speed 1.0`. `balaji voice --listen-only` remains a direct microphone diagnostic. Use `balaji voice-config --wake-model /absolute/path/hey_balaji.onnx --phrase 'Hey Balaji' --wake on` only after training and evaluating the model. Then use `balaji voice --hands-free`. The capture loop uses bounded PCM16 16 kHz frames, adaptive amplitude-based VAD and silence cutoff. An opted-in headset mode `--barge-in-headset on` listens for the wake phrase during speech to stop playback and listen again. By default microphone capture pauses during TTS to prevent self-triggering. Manual cancellation remains available.
+For experimental wake integrations install `pip install 'balaji-ai[wake]'` after publication. Configure an existing multilingual whisper.cpp model with `BALAJI_WHISPER_MODEL`. Select `balaji voice-config --language en` (or `hi`, `mr`, `auto` with multilingual weights), `--microphone DEVICE`, `--voice VOICE_NAME`, and `--speed 1.0`. `balaji voice --listen-only` remains a direct microphone diagnostic. Use `balaji voice-config --wake-model /absolute/path/hey_balaji.onnx --phrase 'Hey Balaji' --wake on` only after training and evaluating the model. Then use `balaji voice --hands-free`. The capture loop uses bounded PCM16 16 kHz frames, adaptive amplitude-based VAD and silence cutoff. An opted-in headset mode `--barge-in-headset on` listens for the wake phrase during speech to stop playback and listen again. By default microphone capture pauses during TTS to prevent self-triggering. Manual cancellation remains available.
 
 ### Training and evaluation
 
