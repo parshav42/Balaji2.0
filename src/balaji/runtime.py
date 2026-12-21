@@ -57,7 +57,17 @@ def installed_models() -> list[InstalledModel]:
 def binary_path(settings: config.Settings) -> str | None:
     if settings.ollama_binary and Path(settings.ollama_binary).is_file():
         return settings.ollama_binary
-    return shutil.which("ollama")
+    if executable := shutil.which("ollama"):
+        return executable
+    if os.name == "nt":
+        local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        program_files = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+        candidates = (
+            local / "Programs" / "Ollama" / "ollama.exe",
+            program_files / "Ollama" / "ollama.exe",
+        )
+        return next((str(path) for path in candidates if path.is_file()), None)
+    return None
 
 
 def is_running() -> bool:

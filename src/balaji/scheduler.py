@@ -286,22 +286,21 @@ def register() -> None:
 
 
 def service(stop, notify: Callable[[str], None]) -> None:
-    import fcntl
-
     config.private_directory(config.DATA_DIR)
-    with (config.DATA_DIR / "scheduler.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return
-        recover()
-        while not stop.is_set():
-            try:
-                if tick(notify):
-                    continue
-            except (OSError, RuntimeError):
-                logging.getLogger(__name__).warning("Scheduler could not process an occurrence; retrying.")
-            stop.wait(1)
+    from .platforms.locks import exclusive_file_lock
+
+    try:
+        with exclusive_file_lock(config.DATA_DIR / "scheduler.lock"):
+            recover()
+            while not stop.is_set():
+                try:
+                    if tick(notify):
+                        continue
+                except (OSError, RuntimeError):
+                    logging.getLogger(__name__).warning("Scheduler could not process an occurrence; retrying.")
+                stop.wait(1)
+    except BlockingIOError:
+        return
 
 
 def stop_active() -> None:

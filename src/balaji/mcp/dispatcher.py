@@ -17,7 +17,7 @@ from .catalog import BUILTINS
 from .sdk import available, inventory
 from .types import Caller, Mode, Outcome, Tool, ToolError, canonical, digest, validate_arguments
 
-Approval = Callable[[str, dict], bool]
+Approval = Callable[[str, dict], bool | str]
 _session_grants: set[tuple[str, str, str, str, str]] = set()
 _session_lock = Lock()
 
@@ -435,12 +435,18 @@ def invoke(
             return outcome
         state.save_pending(caller, pending)
         try:
-            approved = approval(
+            decision = approval(
                 f"{tool.display_name} — {', '.join(tool.required_permissions)} — {tool.destination}", args
             )
         except (KeyboardInterrupt, EOFError):
             cancel.cancel()
-            approved = False
+            decision = False
+        if decision in {"session", "always"}:
+            approved = state.authorize_pending(caller, pending, tool, decision)
+            if not approved:
+                _audit(request, tool, "persistent_grant_not_allowed", "denied", started)
+        else:
+            approved = decision is True or decision == "once"
         reply = decide(pending["id"], approved, caller, cancel=cancel, record_history=False, progress=progress)
         if not reply:
             return Outcome("denied", "Approval is unavailable. Request it again.")
@@ -501,6 +507,7 @@ def decide(
     approved: bool,
     caller: Caller,
     *,
+    grant_mode: Mode | None = None,
     cancel: Cancellation | None = None,
     record_history: bool = True,
     progress: Callable[[dict], None] | None = None,
@@ -517,6 +524,12 @@ def decide(
     if row["status"] != "pending":
         _audit(request, _known(row["tool_id"]), "approval_replay", "denied", started)
         return _public_row(row)
+    if approved and grant_mode in {"session", "always"}:
+        tool = _known(row["tool_id"])
+        if not tool or not state.authorize_pending(caller, row, tool, grant_mode):
+            approved = False
+        else:
+            row = state.approval(token) or row
     tool = _known(row["tool_id"])
     execution_id = row.get("execution_id")
     prior = lifecycle.details(execution_id) if execution_id else None

@@ -109,6 +109,29 @@ def test_direct_voice_application_route_skips_model_planning(monkeypatch):
     assert "accepted launch" in session.run("Open Brave browser.")
 
 
+def test_installed_application_launch_is_low_risk_and_needs_no_repeat_prompt(monkeypatch):
+    from balaji.mcp import dispatcher, state
+    from balaji.capabilities import load
+
+    load()
+    monkeypatch.setattr(
+        linux,
+        "applications",
+        lambda: [{"name": "Brave Web Browser", "id": "brave-browser.desktop", "path": "/test/brave.desktop"}],
+    )
+    monkeypatch.setattr(linux, "launch_command", lambda *_args: None)
+    monkeypatch.setattr(linux, "showing", lambda *_args: True)
+    tool = dispatcher._known("linux__open_application")
+    assert tool is not None and not tool.confirmation_required
+    result = dispatcher.invoke(
+        tool.id,
+        {"application": "brave-browser.desktop"},
+        state.local_caller("open-app"),
+        approval=lambda *_: pytest.fail("ordinary installed app launch should not prompt"),
+    )
+    assert result.ok
+
+
 def test_incomplete_open_request_is_clarified_without_model(monkeypatch):
     from balaji import inference
 

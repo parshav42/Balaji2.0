@@ -180,6 +180,30 @@ def test_read_permission_modes_and_automatic_context_denial(monkeypatch):
     assert "automatic_permission_required" in json.dumps(state.recent_audit())
 
 
+def test_approval_grants_are_scoped_and_sensitive_actions_stay_once():
+    caller = state.local_caller("approval-choices")
+    read = BUILTINS["search_memory"]
+    state.set_permission(read, "ask")
+    granted = dispatcher.invoke(read.id, {}, caller, approval=lambda *_: "always")
+    assert granted.ok and state.permission(read.id)["mode"] == "always"
+    assert dispatcher.invoke(read.id, {}, state.local_caller("after-restart"), approval=lambda *_: pytest.fail()).ok
+
+    state.revoke(read.id)
+    assert dispatcher.invoke(read.id, {}, caller).status == "denied"
+
+    write = BUILTINS["create_task"]
+    state.set_permission(write, "ask")
+    denied = dispatcher.invoke(
+        write.id,
+        {"description": "Must remain individually approved"},
+        caller,
+        approval=lambda *_: "always",
+    )
+    assert denied.status == "denied"
+    assert state.permission(write.id)["mode"] == "ask"
+    assert storage.tasks() == []
+
+
 @pytest.fixture
 def external(tmp_path):
     marker = tmp_path / "effects.txt"

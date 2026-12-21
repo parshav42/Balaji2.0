@@ -15,6 +15,8 @@
 ![BALAJI AI — Intelligence without the cloud](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-banner.png)
 
 > **Experimental Linux alpha.** BALAJI AI is a local-first desktop and chat assistant. It can make mistakes; review every proposed action. No public PyPI release has been made yet.
+>
+> A Windows adapter is under development. Windows 10/11, physical audio, local inference, and desktop behavior have not been runtime-verified and are not advertised as supported.
 
 ## Meet BALAJI
 
@@ -48,6 +50,10 @@ Requests pass from the CLI, desktop orb, or local dashboard through a bounded ag
 
 ![Static BALAJI AI local-first architecture diagram](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-architecture.png)
 
+The following diagram shows the adapter target, not a Windows compatibility claim. Windows acceptance is still pending.
+
+![Static BALAJI AI cross-platform adapter architecture](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-cross-platform-architecture.png)
+
 The database and settings remain on your device. SQLite data is plaintext, so protect your account and backups. BALAJI is not an operating-system sandbox.
 
 ## Install
@@ -57,14 +63,14 @@ The project is in alpha and is **not yet published on PyPI**. After an approved 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --pre balaji-ai==0.1.0a2
+python -m pip install --pre balaji-ai==0.1.0a3
 balaji setup
 balaji doctor
 balaji start
 balaji activate
 ```
 
-For externally managed Linux Python installations, `pipx install --pre balaji-ai==0.1.0a2` is an alternative. The PyPI install command will work after publication approval; no upload or release is implied by this README.
+For externally managed Linux Python installations, `pipx install --pre balaji-ai==0.1.0a3` is an alternative. The PyPI install command will work after publication approval; no upload or release is implied by this README.
 
 ### Hardware and downloads
 
@@ -116,6 +122,7 @@ Use `balaji voice` for manual push-to-talk after speech setup. Wake-word activat
 - Native Wayland support is incomplete. Orb placement, global shortcuts, focus, and window observation vary by compositor; XWayland may be needed.
 - A 4 GB machine can refuse inference or browser work under memory pressure. Model answers and multi-step plans can be wrong.
 - A desktop launch can be accepted without independent confirmation that the application window opened. Already completed actions cannot be undone by cancellation.
+- Windows adapter behavior is experimental and unverified; no Windows screenshot is included because a genuine Windows capture is not available.
 - Local chat, settings, and document data are plaintext SQLite. Debug output may reveal transcripts, arguments, or results.
 - The application targets a single local user. Multi-user authentication and OS-level isolation are not provided.
 

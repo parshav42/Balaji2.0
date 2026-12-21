@@ -78,6 +78,38 @@ def fetch(path: Path, item: Release, output: Callable[[str], None]) -> None:
 
 
 def system_checks(settings: config.Settings, output: Callable[[str], None]) -> list[str]:
+    if platform.system() == "Windows":
+        from . import runtime
+        from .platforms import current
+
+        microphone, speaker = current().audio.devices()
+        output(
+            "Windows audio: "
+            + f"microphone={'detected' if microphone else 'unavailable' if microphone is False else 'unknown'}, "
+            + f"speaker={'detected' if speaker else 'unavailable' if speaker is False else 'unknown'}."
+        )
+        if not runtime.binary_path(settings):
+            output(
+                "Ollama was not found. Install the official Windows runtime yourself; "
+                "Balaji will not run an unverified installer."
+            )
+        if not settings.browser_executable:
+            local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+            program_files = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+            candidates = (
+                local / "Programs" / "BraveSoftware" / "Brave-Browser" / "Application" / "brave.exe",
+                program_files / "BraveSoftware" / "Brave-Browser" / "Application" / "brave.exe",
+                program_files / "Google" / "Chrome" / "Application" / "chrome.exe",
+                program_files / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            )
+            settings.browser_executable = next((str(path) for path in candidates if path.is_file()), "")
+        output(
+            "Dedicated browser: "
+            + (settings.browser_executable or "Install Chromium or run python -m playwright install chromium.")
+        )
+        output("Windows system dependency probes completed; manual runtime installation may still be required.")
+        return []
+
     missing = [cmd for cmd in ("arecord", "aplay", "ffmpeg", "xdg-open", "gdbus") if not shutil.which(cmd)]
     missing.extend(name for name in ("GL", "xkbcommon", "EGL", "asound") if not ctypes.util.find_library(name))
     if os.getenv("DISPLAY") and not desktop_commands.dependencies()["xcb_cursor_available"]:

@@ -103,17 +103,9 @@ def detect_gpus() -> tuple[GPU, ...]:
 
 
 def audio_devices() -> tuple[bool | None, bool | None]:
-    if platform.system() != "Linux":
-        return None, None
-    sources = command_output("pactl", "list", "short", "sources")
-    sinks = command_output("pactl", "list", "short", "sinks")
-    microphone = any(".monitor" not in line for line in sources.splitlines()) if sources else None
-    speaker = True if sinks else None
-    if microphone is not True and shutil.which("arecord"):
-        microphone = "card " in command_output("arecord", "-l")
-    if speaker is not True and shutil.which("aplay"):
-        speaker = "card " in command_output("aplay", "-l")
-    return microphone, speaker
+    from .platforms import current
+
+    return current().audio.devices()
 
 
 def free_disk(path: Path) -> int:
@@ -131,9 +123,16 @@ def detect() -> Hardware:
     memory = psutil.virtual_memory()
     microphone, speaker = audio_devices()
     system = platform.system()
-    desktop = os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION")
-    session_type = os.environ.get("XDG_SESSION_TYPE") or (
-        "wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else None
+    desktop = (
+        (os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION"))
+        if system == "Linux"
+        else system
+    )
+    session_type = (
+        os.environ.get("XDG_SESSION_TYPE")
+        or ("wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else None)
+        if system == "Linux"
+        else "desktop" if system == "Windows" else None
     )
     can_open = bool(
         (shutil.which("xdg-open") and session_type)

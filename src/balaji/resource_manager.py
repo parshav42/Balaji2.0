@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Generator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from threading import Lock
+from typing import Any
 
 from . import config, hardware
 from .context_budget import prepare_context
@@ -29,32 +30,30 @@ _active: str | None = None
 
 
 @contextmanager
-def workload(kind: str, cancel: Cancellation | None = None) -> Iterator[None]:
-    """Reject competing heavy work. Linux processes sharing BALAJI_HOME also share a file lock."""
+def workload(kind: str, cancel: Cancellation | None = None) -> Generator[None, None, None]:
+    """Reject competing heavy work across threads and same-user processes."""
     global _active
     if cancel:
         cancel.check()
     if not _gate.acquire(blocking=False):
         raise Busy("Local AI is busy. Wait for the current request or cancel it, then try again.")
-    lock = None
+    lock_context: AbstractContextManager[Any] = nullcontext()
     try:
-        if os.name == "posix":
-            import fcntl
-
+        if os.name in {"posix", "nt"}:
             config.private_directory(config.DATA_DIR)
-            lock = (config.DATA_DIR / "ai-work.lock").open("a")
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise Busy("Another Balaji process is using local AI. Try again shortly.") from exc
-        if cancel:
-            cancel.check()
-        _active = kind
-        yield
+            from .platforms.locks import exclusive_file_lock
+
+            lock_context = exclusive_file_lock(config.DATA_DIR / "ai-work.lock")
+        try:
+            with lock_context:
+                if cancel:
+                    cancel.check()
+                _active = kind
+                yield
+        except BlockingIOError as exc:
+            raise Busy("Another Balaji process is using local AI. Try again shortly.") from exc
     finally:
         _active = None
-        if lock is not None:
-            lock.close()
         _gate.release()
 
 

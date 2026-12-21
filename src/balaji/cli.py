@@ -34,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
     autostart.add_argument("action", choices=["enable", "disable"])
     supervisor = sub.add_parser("desktop-service", help="Prepare optional supervised desktop unit")
     supervisor.add_argument("action", choices=["install", "remove"])
-    service = sub.add_parser("service", help="Prepare optional systemd user scheduler unit")
+    service = sub.add_parser("service", help="Manage the optional user-level scheduler service")
     service.add_argument("action", choices=["install", "remove"])
     schedule = sub.add_parser("schedule", help="Manage persistent reminders and scheduled local workflows")
     schedule.add_argument("action", choices=["list", "add", "workflow", "cancel", "history", "service"])
@@ -65,7 +65,7 @@ def _parser() -> argparse.ArgumentParser:
     fallback = models.add_parser("fallback", help="inspect or authorize reviewed local fallback models")
     fallback.add_argument("names", nargs="*", help="authorized catalog model names")
     fallback.add_argument("--clear", action="store_true", help="revoke all automatic fallback authorization")
-    voice = sub.add_parser("voice", help="Linux push-to-talk voice")
+    voice = sub.add_parser("voice", help="Offline push-to-talk voice")
     voice.add_argument("--hands-free", action="store_true", help="Listen for the configured wake model")
     voice.add_argument("--seconds", type=int, default=5)
     voice.add_argument("--listen-only", action="store_true")
@@ -77,8 +77,9 @@ def _parser() -> argparse.ArgumentParser:
     voice_config.add_argument("--wake-model")
     voice_config.add_argument("--whisper-model")
     voice_config.add_argument("--wake", choices=["on", "off"])
-    voice_config.add_argument("--phrase")
+    voice_config.add_argument("--phrase", choices=["Hey Balaji", "Balaji", "Suno"])
     voice_config.add_argument("--microphone")
+    voice_config.add_argument("--speaker")
     voice_config.add_argument("--voice")
     voice_config.add_argument("--speed", type=float)
     voice_config.add_argument(
@@ -167,7 +168,7 @@ def _doctor(settings: config.Settings, as_json: bool) -> int:
     from .desktop_commands import dependencies
 
     status["desktop_dependencies"] = dependencies()
-    status["wake_model_configured"] = bool(settings.wake_model)
+    status["wake_model_configured"] = bool(settings.wake_model or settings.wake_models)
     spec, fits = recommend(report, {model["name"] for model in status["installed_models"]})
     if as_json:
         print(
@@ -288,6 +289,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "uninstall",
         }:
             from . import desktop_commands, desktop_ipc
+            from .platforms import current
 
             if args.command == "start":
                 print(json.dumps(desktop_commands.start()))
@@ -307,7 +309,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(desktop_commands.desktop_service_file(args.action == "install"))
             elif args.command == "service":
                 print(desktop_commands.service_file(args.action == "install"))
-                print("Run systemctl --user daemon-reload; enable the scheduler unit explicitly if desired.")
+                if current().system == "Windows":
+                    print("The Windows scheduler task runs at user logon with limited privileges.")
+                else:
+                    print("Run systemctl --user daemon-reload; enable the scheduler unit explicitly if desired.")
             else:
                 if desktop_commands.status().get("running"):
                     desktop_ipc.send("quit")
@@ -319,12 +324,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             return 0
         if args.command == "schedule":
-            import subprocess
             from threading import Event
 
             from . import scheduler, storage
             from .capabilities import load
             from .mcp import dispatcher, state
+            from .platforms import current
             from .terminal import approve_in_terminal
 
             storage.init_db()
@@ -339,7 +344,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     import signal
 
                     def notify(text: str) -> None:
-                        subprocess.run(["notify-send", "Balaji reminder", text], check=True, timeout=5)
+                        current().notifications.notify("Balaji reminder: " + text)
 
                     def shutdown(*_args) -> None:
                         stop.set()
@@ -454,6 +459,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "wake_model": args.wake_model,
                 "wake_phrase": args.phrase,
                 "microphone": args.microphone,
+                "speaker": args.speaker,
                 "voice_name": args.voice,
                 "speaking_speed": args.speed,
                 "wake_enabled": args.wake == "on" if args.wake is not None else None,
@@ -658,14 +664,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                     from .voice_session import VoiceSession, VoiceState
 
                     storage.init_db()
-                    if not settings.wake_enabled or not settings.wake_model:
+                    if not settings.wake_enabled or not (settings.wake_model or settings.wake_models):
                         raise ValueError("Configure and explicitly enable a local wake model using voice-config first.")
                     controller = VoiceSession(
                         lambda value: print(value.value, flush=True),
                         lambda pending: voice.approve_in_terminal(pending["tool_name"], pending["arguments"]),
                     )
                     while True:
-                        print(controller.run(wake=not controller.barge_in_requested), flush=True)
+                        print(
+                            controller.run_conversation(
+                                wake=not controller.barge_in_requested,
+                                followups=settings.continuous_listening_consent,
+                                inactivity_timeout=settings.conversation_timeout,
+                            ),
+                            flush=True,
+                        )
                         if controller.status in {VoiceState.ERROR, VoiceState.CANCELLED}:
                             break
                     return 0

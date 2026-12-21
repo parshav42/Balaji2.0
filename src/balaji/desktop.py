@@ -28,13 +28,15 @@ from PySide6.QtWidgets import (  # type: ignore[import-not-found]
     QWidget,
 )
 
-from . import config, desktop_ipc, scheduler, shortcuts, storage
+from . import config, desktop_ipc, scheduler, storage
 from .capabilities import load
+from .platforms import current
 from .voice_session import VoiceSession, VoiceState
 
 COLORS = {
     VoiceState.WAKE: "#f9a537",
     VoiceState.LISTENING: "#ef8b23",
+    VoiceState.FOLLOWUP_LISTENING: "#ef8b23",
     VoiceState.TRANSCRIBING: "#ffb554",
     VoiceState.THINKING: "#7766df",
     VoiceState.EXECUTING: "#4586eb",
@@ -216,7 +218,7 @@ class Controller(QWidget):
         )
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
-        self.shortcut_worker = shortcuts.start(self.quit_event, self.command.emit, self.diagnostic.emit)
+        self.shortcut_worker = current().shortcuts.start(self.quit_event, self.command.emit, self.diagnostic.emit)
         self.scheduler_worker = Thread(
             target=scheduler.service, args=(self.quit_event, self.reminder.emit), daemon=True
         )
@@ -230,7 +232,7 @@ class Controller(QWidget):
             self.session.transition(VoiceState.IDLE)
         self.orb.set_state(VoiceState.IDLE)
         settings = config.load_settings()
-        if settings.wake_enabled and settings.wake_model:
+        if settings.wake_enabled and (settings.wake_model or settings.wake_models):
             self.begin(wake=True)
 
     def begin(self, text=None, wake=False):
@@ -248,7 +250,14 @@ class Controller(QWidget):
 
         def run():
             try:
-                answer = self.session.run(text, wake=wake, cancel=token)
+                settings = config.load_settings()
+                answer = self.session.run_conversation(
+                    text,
+                    wake=wake,
+                    followups=settings.continuous_listening_consent,
+                    inactivity_timeout=settings.conversation_timeout,
+                    cancel=token,
+                )
             except Exception as exc:  # noqa: BLE001 - release the UI even after unexpected provider failures
                 self.session.transition(VoiceState.ERROR)
                 answer = f"Voice session failed ({type(exc).__name__}). Activate Balaji to retry."
@@ -300,6 +309,8 @@ class Controller(QWidget):
         if self.session.status == VoiceState.ERROR:
             self.paused = True
             self.notify(answer)
+        if self.session.stop_listening_requested:
+            self.paused = True
         QTimer.singleShot(config.load_settings().orb_hide_ms, self.idle)
         if self.paused or self.session.muted:
             QTimer.singleShot(config.load_settings().orb_hide_ms, self.hide_if_inactive)
@@ -310,7 +321,7 @@ class Controller(QWidget):
 
     def request_approval(self, pending):
         event = Event()
-        decision = [False]
+        decision: list[bool | str] = [False]
         self.approval.emit((pending, event, decision))
         deadline = time.monotonic() + 590
         while not event.wait(0.1):
@@ -331,7 +342,7 @@ class Controller(QWidget):
         heading = QLabel(title)
         heading.setStyleSheet("font-size:15px;font-weight:600")
         layout.addWidget(heading)
-        body = QLabel(label)
+        body = QLabel(label + "\n\nPersistent grants are limited to local low-risk read capabilities.")
         body.setTextFormat(Qt.TextFormat.PlainText)
         body.setWordWrap(True)
         layout.addWidget(body)
@@ -351,7 +362,12 @@ class Controller(QWidget):
         layout.addWidget(arguments)
         self.pending = dialog
         buttons = QHBoxLayout()
-        for label, value in (("Deny", False), ("Allow once", True)):
+        for label, value in (
+            ("Deny", False),
+            ("Allow once", "once"),
+            ("Allow this session", "session"),
+            ("Always allow (safe reads)", "always"),
+        ):
             button = QPushButton(label)
 
             def choose(_checked=False, value=value):
@@ -404,15 +420,7 @@ class Controller(QWidget):
         entry.setFocus()
 
     def notify(self, text):
-        if self.tray.isVisible():
-            self.tray.showMessage("Balaji", text[:300], QSystemTrayIcon.MessageIcon.Information, 3500)
-        else:
-            try:
-                subprocess.Popen(
-                    ["notify-send", "Balaji", text[:300]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
-            except OSError:
-                pass
+        current().notifications.notify(text, self.tray)
 
     def show_diagnostic(self, text):
         self.shortcut_status = text
@@ -447,11 +455,11 @@ class Controller(QWidget):
         self.idle()
 
     def dashboard(self):
-        subprocess.Popen(
+        current().processes.spawn(
             [sys.executable, "-m", "balaji", "dashboard"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,
+            detached=True,
         )
 
     def settings_ui(self):
@@ -465,16 +473,40 @@ class Controller(QWidget):
         wake = QCheckBox("Enable wake listener")
         wake.setChecked(settings.wake_enabled)
         layout.addWidget(wake)
-        model = QLineEdit(settings.wake_model)
-        model.setPlaceholderText("Trained local ONNX model path")
-        layout.addWidget(model)
+        models = settings.wake_models.copy()
+        if settings.wake_model:
+            models.setdefault(settings.wake_phrase, settings.wake_model)
+        model_fields = {}
+        for phrase in ("Hey Balaji", "Balaji", "Suno"):
+            layout.addWidget(QLabel(f"{phrase} model"))
+            field = QLineEdit(models.get(phrase, ""))
+            field.setPlaceholderText("Optional trained local ONNX or NPZ model path")
+            model_fields[phrase] = field
+            layout.addWidget(field)
+        followups = QCheckBox("Allow 30-second follow-up microphone listening after activation")
+        followups.setChecked(settings.continuous_listening_consent)
+        layout.addWidget(followups)
+        timeout = QSpinBox()
+        timeout.setRange(5, 300)
+        timeout.setSuffix(" s inactivity timeout")
+        timeout.setValue(settings.conversation_timeout)
+        layout.addWidget(timeout)
         save = QPushButton("Save")
 
         def commit():
+            configured_models = {
+                phrase: field.text().strip() for phrase, field in model_fields.items() if field.text().strip()
+            }
+            if wake.isChecked() and not configured_models:
+                self.notify("Choose and evaluate at least one local wake model before enabling wake listening.")
+                return
             current = config.load_settings()
             current.orb_size = size.value()
-            current.wake_model = model.text().strip()
+            current.wake_models = configured_models
+            current.wake_model = configured_models.get(current.wake_phrase, "")
             current.wake_enabled = wake.isChecked()
+            current.continuous_listening_consent = followups.isChecked()
+            current.conversation_timeout = timeout.value()
             config.save_settings(current)
             self.orb.setFixedSize(current.orb_size, current.orb_size)
             self.session.detector = None

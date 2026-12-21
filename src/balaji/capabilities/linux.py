@@ -427,7 +427,7 @@ def register() -> None:
             launch,
             {"application": path},
             None,
-            "system.execute",
+            "system.read",
             True,
             verify_launch,
             ("open application", "launch", "vs code"),
@@ -519,7 +519,8 @@ def register() -> None:
     ]
     for name, handler, fields, required, scope, write, verify, words in entries:
         # Sensitive observation requires confirmation and is represented by desktop.control.
-        read = not write and scope.endswith(".read")
+        # Launching a uniquely resolved installed application does not modify user data.
+        read = (not write and scope.endswith(".read")) or name == "open_application"
         register_native(
             namespace="linux",
             name=name,

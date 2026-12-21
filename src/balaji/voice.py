@@ -1,7 +1,8 @@
-"""BALAJI push-to-talk offline voice for Linux.
+"""BALAJI push-to-talk offline voice for supported desktop platforms.
 
-Audio path: ALSA arecord -> ffmpeg WAV conversion -> whisper.cpp ->
-Ollama-backed BALAJI Python agent -> Piper -> ALSA aplay.
+Audio path: local microphone -> Whisper.cpp -> Ollama-backed BALAJI Python agent
+-> Piper -> local speaker. Linux audio uses ALSA/PulseAudio; Windows uses
+sounddevice through the platform adapter.
 
 Requires model downloads only once. Speech execution is local afterwards.
 Run: python voice.py
@@ -138,7 +139,7 @@ class VoiceProcessError(VoiceSetupError):
 
 def ensure_executable(name: str) -> None:
     if shutil.which(name) is None:
-        raise VoiceSetupError(f"'{name}' is missing from PATH. Check the Linux setup instructions.")
+        raise VoiceSetupError(f"'{name}' is missing from PATH. Check the platform setup instructions.")
 
 
 def execute(
@@ -151,13 +152,16 @@ def execute(
 ) -> None:
     if cancel is not None:
         cancel.check()
-        process = subprocess.Popen(
+        from .platforms import current
+
+        platform = current()
+        process = platform.processes.spawn(
             args,
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             text=True,
-            start_new_session=True,
+            detached=platform.system == "Windows",
         )
 
         def stop() -> None:
@@ -198,44 +202,11 @@ def execute(
 
 
 def record_audio(raw_path: Path, seconds: int) -> None:
-    if input_muted(config.load_settings().microphone):
-        raise VoiceSetupError(MUTED_INPUT)
-    if AUDIO_BACKEND == "alsa":
-        ensure_executable("arecord")
-        # CD format: 44.1 kHz 16-bit stereo, broadly compatible with ALSA defaults.
-        cmd = [
-            "arecord",
-            "-q",
-            "-D",
-            config.load_settings().microphone,
-            "-d",
-            str(seconds),
-            "-f",
-            "cd",
-            "-t",
-            "wav",
-            str(raw_path),
-        ]
-    elif AUDIO_BACKEND == "pulse":
-        ensure_executable("ffmpeg")
-        cmd = [
-            "ffmpeg",
-            "-nostdin",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "pulse",
-            "-i",
-            config.load_settings().microphone,
-            "-t",
-            str(seconds),
-            str(raw_path),
-        ]
-    else:
-        raise VoiceSetupError("BALAJI_AUDIO_BACKEND must be 'alsa' or 'pulse'.")
-    execute(cmd, label="Microphone recording")
+    if not 1 <= seconds <= 15:
+        raise ValueError("Recording length must be from 1 to 15 seconds.")
+    from .platforms import current
+
+    current().audio.record(raw_path, seconds, config.load_settings().microphone)
     if not raw_path.is_file() or raw_path.stat().st_size < 100:
         raise VoiceSetupError("Recorded audio is empty. Check your microphone permissions and device.")
 
@@ -243,6 +214,11 @@ def record_audio(raw_path: Path, seconds: int) -> None:
 def convert_audio(
     source: Path, destination: Path, *, input_format: str | None = None, max_seconds: int | None = None
 ) -> None:
+    if input_format is None:
+        from .platforms import current
+
+        if current().system == "Windows" and _convert_pcm_wav(source, destination, max_seconds):
+            return
     ensure_executable("ffmpeg")
     cmd = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-y"]
     if input_format:
@@ -266,6 +242,50 @@ def convert_audio(
                 raise ValueError(f"Recordings must be {max_seconds} seconds or shorter.")
     except (EOFError, wave.Error) as exc:
         raise ValueError("The recording contains no usable audio.") from exc
+
+
+def _convert_pcm_wav(source: Path, destination: Path, max_seconds: int | None) -> bool:
+    import numpy as np
+
+    if source.suffix.casefold() != ".wav" or destination.suffix.casefold() != ".wav":
+        return False
+    try:
+        if source.stat().st_size > 10 * 1024 * 1024:
+            return False
+        with wave.open(str(source), "rb") as audio:
+            channels = audio.getnchannels()
+            rate = audio.getframerate()
+            frames = audio.getnframes()
+            if (
+                audio.getcomptype() != "NONE"
+                or audio.getsampwidth() != 2
+                or channels not in {1, 2}
+                or not 8000 <= rate <= 96000
+                or frames <= 0
+            ):
+                return False
+            if max_seconds is not None and frames > rate * max_seconds:
+                raise ValueError(f"Recordings must be {max_seconds} seconds or shorter.")
+            if frames > rate * 60:
+                return False
+            samples = np.frombuffer(audio.readframes(frames), dtype=np.int16)
+            if samples.size != frames * channels:
+                return False
+    except (OSError, EOFError, wave.Error):
+        return False
+    if channels == 2:
+        samples = np.rint(samples.reshape((-1, 2)).astype(np.int32).mean(axis=1)).astype(np.int16)
+    if rate != 16000:
+        target_frames = round(len(samples) * 16000 / rate)
+        source_positions = np.arange(len(samples), dtype=np.float64)
+        target_positions = np.arange(target_frames, dtype=np.float64) * rate / 16000
+        samples = np.rint(np.interp(target_positions, source_positions, samples)).astype(np.int16)
+    with wave.open(str(destination), "wb") as converted:
+        converted.setnchannels(1)
+        converted.setsampwidth(2)
+        converted.setframerate(16000)
+        converted.writeframes(samples.tobytes())
+    return True
 
 
 def selected_whisper_model() -> Path:
@@ -357,7 +377,12 @@ def hear(seconds: int) -> str:
         stem = root / "transcript"
         print(f"[Microphone] Speak now for {seconds} seconds...")
         record_audio(raw, seconds)
-        convert_audio(raw, audio)
+        from .platforms import current
+
+        if current().system == "Windows":
+            audio = raw
+        else:
+            convert_audio(raw, audio)
         return transcribe(audio, stem)
 
 
@@ -461,14 +486,12 @@ def speak(message: str, *, cancel: Cancellation | None = None) -> None:
     message = " ".join(message.split())[:MAX_SPEECH_CHARS]
     if not message:
         return
-    ensure_executable("aplay")
     with tempfile.TemporaryDirectory(prefix="balaji_speech_") as tmp:
         speech = Path(tmp) / "reply.wav"
         synthesize(message, speech, **({"cancel": cancel} if cancel else {}))
-        if cancel:
-            execute(["aplay", "-q", str(speech)], label="Speaker playback", cancel=cancel)
-        else:
-            execute(["aplay", "-q", str(speech)], label="Speaker playback")
+        from .platforms import current
+
+        current().audio.play(speech, config.load_settings().speaker, cancel)
 
 
 def main(argv: list[str] | None = None) -> None:

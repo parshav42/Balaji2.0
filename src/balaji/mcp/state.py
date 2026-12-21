@@ -128,6 +128,60 @@ def set_permission(tool: Tool, mode: Mode, *, expires: float | None = None) -> N
         _invalidate_pending(db, "b.tool_id=?", (tool.id,), "Permission changed. Request approval again.")
 
 
+def authorize_pending(caller: Caller, pending: dict, tool: Tool, mode: Mode) -> bool:
+    """Persist a narrowly scoped low-risk grant while preserving its exact pending action."""
+    if (
+        mode not in {"session", "always"}
+        or tool.server != "builtin"
+        or not tool.read
+        or tool.risk != "LOW"
+        or tool.side_effect != "read"
+        or tool.network
+        or tool.confirmation_required
+    ):
+        return False
+    binding = pending.get("_binding", pending)
+    arguments_json = pending.get("arguments_json", json.dumps(pending["arguments"]))
+    revision = uuid4().hex
+    with storage.connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            """SELECT 1 FROM approvals a JOIN mcp_approval_bindings b ON b.id=a.id
+                   WHERE a.id=? AND a.status='pending' AND a.session_id=? AND a.tool_name=?
+                   AND a.arguments=? AND b.caller=? AND b.tool_id=? AND b.fingerprint=?
+                   AND b.args_digest=? AND b.scope=? AND b.destination=? AND b.policy_revision=?
+                   AND b.expires>?""",
+            (
+                pending["id"],
+                caller.session,
+                pending["tool_name"],
+                arguments_json,
+                caller.authority,
+                tool.id,
+                binding["fingerprint"],
+                binding["args_digest"],
+                binding["scope"],
+                binding["destination"],
+                binding["policy_revision"],
+                time.time(),
+            ),
+        ).fetchone()
+        if not row:
+            return False
+        db.execute(
+            """INSERT INTO mcp_permissions(tool_id,fingerprint,mode,revision,expires) VALUES(?,?,?,?,NULL)
+                   ON CONFLICT(tool_id) DO UPDATE SET fingerprint=excluded.fingerprint,mode=excluded.mode,
+                   revision=excluded.revision,expires=NULL""",
+            (tool.id, tool.fingerprint, mode, revision),
+        )
+        db.execute(
+            "UPDATE mcp_approval_bindings SET policy_revision=? WHERE id=?",
+            (revision, pending["id"]),
+        )
+        _invalidate_pending(db, "b.tool_id=? AND b.id<>?", (tool.id, pending["id"]), "Permission changed.")
+    return True
+
+
 def revoke(tool_id: str) -> None:
     # Denial survives a schema change, unlike a grant.
     with storage.connection() as db:

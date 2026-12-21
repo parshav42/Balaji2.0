@@ -12,13 +12,11 @@ import time
 from pathlib import Path
 
 from . import config, desktop_ipc
+from .platforms import current
 
 
 def available() -> bool:
-    return (
-        bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
-        and importlib.util.find_spec("PySide6") is not None
-    )
+    return current().desktop.available()
 
 
 def status() -> dict:
@@ -65,17 +63,17 @@ def start() -> dict:
     if status().get("running"):
         return {"running": True, "already_running": True}
     if not available():
-        raise ValueError("Run balaji setup and start within a graphical session, or use balaji chat.")
+        raise ValueError(current().desktop.unavailable_reason())
     config.private_directory(config.DATA_DIR)
     log = config.DATA_DIR / "desktop.log"
     fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as output:
-        process = subprocess.Popen(
+        process = current().processes.spawn(
             [sys.executable, "-m", "balaji", "desktop"],
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=output,
-            start_new_session=True,
+            detached=True,
             env=desktop_environment(config.load_settings()),
         )
     deadline = time.monotonic() + 8
@@ -103,12 +101,12 @@ def dashboard(port: int = 8000) -> None:
         config.private_directory(config.DATA_DIR)
         fd = os.open(config.DATA_DIR / "dashboard.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as output:
-            process = subprocess.Popen(
+            process = current().processes.spawn(
                 [sys.executable, "-m", "balaji", "web", "--port", str(port)],
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=output,
-                start_new_session=True,
+                detached=True,
             )
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
@@ -127,20 +125,11 @@ def dashboard(port: int = 8000) -> None:
     # Launch without a credential in the process argument vector. The owner enters
     # the private token in the dashboard login form if a browser session is absent.
     print(f"Local dashboard token file: {config.DATA_DIR / 'api-token'}")
-    subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    current().applications.open_url(url)
 
 
 def autostart(enabled: bool) -> Path:
-    root = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "autostart"
-    path = root / "balaji.desktop"
-    if enabled:
-        root.mkdir(parents=True, exist_ok=True)
-        executable = sys.executable.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-        path.write_text(
-            f'[Desktop Entry]\nType=Application\nName=Balaji AI\nExec="{executable}" -m balaji start\nTerminal=false\nX-GNOME-Autostart-enabled=true\n'
-        )
-    else:
-        path.unlink(missing_ok=True)
+    path = current().background.autostart(enabled)
     settings = config.load_settings()
     settings.autostart = enabled
     config.save_settings(settings)
@@ -148,46 +137,9 @@ def autostart(enabled: bool) -> Path:
 
 
 def service_file(enabled: bool) -> Path:
-    root = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
-    path = root / "balaji-scheduler.service"
-    if enabled:
-        root.mkdir(parents=True, exist_ok=True)
-        executable = sys.executable.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-        path.write_text(
-            f'[Unit]\nDescription=Balaji local scheduler\nStartLimitIntervalSec=120\nStartLimitBurst=3\n[Service]\nType=simple\nExecStart="{executable}" -m balaji schedule service\nRestart=on-failure\nRestartSec=10\n[Install]\nWantedBy=default.target\n'
-        )
-    else:
-        path.unlink(missing_ok=True)
-    return path
+    return current().background.scheduler_service(enabled)
 
 
 def desktop_service_file(enabled: bool) -> Path:
     """Prepare an opt-in foreground service. Installation never enables login startup."""
-    root = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
-    path = root / "balaji-desktop.service"
-    if not enabled:
-        path.unlink(missing_ok=True)
-        return path
-    root.mkdir(parents=True, exist_ok=True)
-    executable = sys.executable.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
-    path.write_text(f"""[Unit]
-Description=Balaji voice assistant
-PartOf=graphical-session.target
-StartLimitIntervalSec=180
-StartLimitBurst=4
-
-[Service]
-Type=simple
-ExecStart="{executable}" -m balaji desktop
-Restart=on-failure
-RestartSec=2
-RestartSteps=3
-RestartMaxDelaySec=30
-TimeoutStopSec=12
-UMask=0077
-LimitCORE=0
-
-[Install]
-WantedBy=graphical-session.target
-""")
-    return path
+    return current().background.desktop_service(enabled)

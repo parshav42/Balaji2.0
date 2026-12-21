@@ -1,4 +1,4 @@
-"""Private Unix-domain command channel for one desktop assistant instance."""
+"""Private local command channel for one desktop assistant instance."""
 
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ def socket_path() -> Path:
 
 
 def send(command: str) -> dict:
+    if os.name == "nt":
+        from .platforms.windows_ipc import send as send_windows
+
+        return send_windows(command)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
         peer.settimeout(2)
         peer.connect(str(socket_path()))
@@ -29,6 +33,12 @@ def send(command: str) -> dict:
 
 @contextmanager
 def serve(handler: Callable[[str], dict]):
+    if os.name == "nt":
+        from .platforms.windows_ipc import serve as serve_windows
+
+        with serve_windows(handler):
+            yield
+        return
     import fcntl
 
     config.private_directory(config.DATA_DIR)

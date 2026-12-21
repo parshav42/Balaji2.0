@@ -21,6 +21,22 @@ jobs:
       - run: python -m venv /tmp/balaji-wheel
       - run: /tmp/balaji-wheel/bin/python -m pip install dist/*.whl
       - run: /tmp/balaji-wheel/bin/balaji --version
+  windows-adapter:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python-version: ["3.11"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest -q tests/unit/test_platform_adapters.py tests/test_voice.py tests/test_voice_api.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - run: python -m ruff check src/balaji tests
+      - run: python -m mypy src/balaji/platforms src/balaji/capabilities/windows.py --follow-imports=silent --ignore-missing-imports
   frontend:
     runs-on: ubuntu-latest
     steps:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -13,15 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 
 def data_directory() -> Path:
-    if override := os.environ.get("BALAJI_HOME"):
-        return Path(override).expanduser().resolve()
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return base / "balaji-ai"
+    from .platforms import current
+
+    return current().paths.data_directory(os.environ.get("BALAJI_HOME"))
 
 
 def validate_model_name(value: str) -> str:
@@ -48,14 +41,18 @@ class Settings(BaseModel):
     voice_language: Literal["en", "hi", "mr", "auto"] = "en"
     whisper_model: str = ""
     microphone: str = "default"
+    speaker: str = "default"
     voice_app_hints: bool = True
     application_aliases: dict[str, str] = Field(default_factory=dict, max_length=64)
     voice_name: str = ""
     speaking_speed: float = Field(default=1.0, ge=0.5, le=2.0)
     wake_enabled: bool = False
-    wake_phrase: str = "Hey Balaji"
+    wake_phrase: Literal["Hey Balaji", "Balaji", "Suno"] = "Hey Balaji"
     wake_model: str = ""
+    wake_models: dict[str, str] = Field(default_factory=dict, max_length=3)
     wake_threshold: float = Field(default=0.6, ge=0.05, le=1.0)
+    continuous_listening_consent: bool = False
+    conversation_timeout: int = Field(default=30, ge=5, le=300)
     vad_threshold: int = Field(default=350, ge=50, le=8000)
     recording_limit: int = Field(default=15, ge=2, le=30)
     voice_barge_in: bool = False
@@ -82,6 +79,14 @@ class Settings(BaseModel):
     network_mode: Literal["offline", "online", "restricted"] = "offline"
 
     _local_model = field_validator("model")(validate_model_name)
+
+    @field_validator("wake_models")
+    @classmethod
+    def validate_wake_models(cls, models: dict[str, str]) -> dict[str, str]:
+        phrases = {"Hey Balaji", "Balaji", "Suno"}
+        if any(phrase not in phrases or not path.strip() for phrase, path in models.items()):
+            raise ValueError("Wake models must map supported phrases to non-empty local model paths.")
+        return {phrase: path.strip() for phrase, path in models.items()}
 
     @field_validator("fallback_models")
     @classmethod

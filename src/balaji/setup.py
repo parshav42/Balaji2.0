@@ -45,12 +45,22 @@ def show_hardware(report: hardware.Hardware, output: Callable[[str], None] = pri
     output(
         f"Desktop: {report.desktop or 'unknown'}; session: {report.session_type or 'unknown'}; file opener: {availability(report.can_open_files)}"
     )
+    from .platforms import current
+
+    capabilities = current().capabilities
+    states = ", ".join(f"{name}={feature.level}" for name, feature in capabilities.features.items())
+    output(f"Platform adapter: {capabilities.system} ({'targeted' if capabilities.targeted else 'unsupported'}): {states}")
+    for limitation in capabilities.limitations:
+        output(f"Platform limitation: {limitation}")
 
 
 def voice_readiness() -> dict[str, bool]:
     from . import voice
+    from .platforms import current
 
     selected = config.load_settings().voice_name or voice.PIPER_VOICE
+    platform = current()
+    _, speaker = platform.audio.devices()
     return {
         "whisper": (voice.WHISPER_BIN.is_file() or importlib.util.find_spec("pywhispercpp") is not None)
         and voice.selected_whisper_model().is_file(),
@@ -59,8 +69,8 @@ def voice_readiness() -> dict[str, bool]:
             and (voice.VOICE_DIR / f"{selected}.onnx").is_file()
             and (voice.VOICE_DIR / f"{selected}.onnx.json").is_file()
         ),
-        "ffmpeg": shutil.which("ffmpeg") is not None,
-        "playback": shutil.which("aplay") is not None,
+        "ffmpeg": platform.system == "Windows" or shutil.which("ffmpeg") is not None,
+        "playback": speaker is True,
     }
 
 
@@ -192,7 +202,10 @@ def _guided(settings: config.Settings, prompt: Callable[[str], str], output: Cal
                         output("Low available memory. Close applications and run balaji benchmark to test inference.")
                         limited = True
     if not ready and not running and not binary and not release:
-        output("Automatic Ollama installation needs Linux x86-64 or ARM64. See https://ollama.com/download.")
+        if report.system == "Windows":
+            output("Install Ollama for Windows from https://ollama.com/download, then rerun balaji setup.")
+        else:
+            output("Automatic Ollama installation needs Linux x86-64 or ARM64. See https://ollama.com/download.")
     if not ready:
         output("Local inference unavailable. Start Ollama or rerun balaji setup to install a reviewed model.")
         limited = True
@@ -203,7 +216,10 @@ def _guided(settings: config.Settings, prompt: Callable[[str], str], output: Cal
                 provision.fetch(path, item, output)
     output("Configuring desktop orb")
     if not desktop_commands.available():
-        output("No Qt graphical session detected. Sign into a Linux desktop before balaji start.")
+        if report.system == "Windows":
+            output("No Windows desktop session or required Qt components detected.")
+        else:
+            output("No Qt graphical session detected. Sign into a Linux desktop before balaji start.")
         limited = True
     elif desktop_commands.desktop_environment(settings).get("QT_QPA_PLATFORM", "") == "wayland" or (
         report.session_type == "wayland" and desktop_commands.dependencies()["selected_backend"] == "auto"
@@ -217,11 +233,19 @@ def _guided(settings: config.Settings, prompt: Callable[[str], str], output: Cal
         output(voice.MUTED_INPUT)
         limited = True
     if not report.microphone:
-        output("Input unconfirmed. Check system sound settings and arecord -l.")
+        output(
+            "Input unconfirmed. Check Windows Sound settings."
+            if report.system == "Windows"
+            else "Input unconfirmed. Check system sound settings and arecord -l."
+        )
         limited = True
     output("Checking speaker")
     if not report.speaker:
-        output("Output unconfirmed. Check system sound settings and aplay -l.")
+        output(
+            "Output unconfirmed. Check Windows Sound settings."
+            if report.system == "Windows"
+            else "Output unconfirmed. Check system sound settings and aplay -l."
+        )
         limited = True
     output("Running functionality tests")
     storage.init_db()
@@ -268,6 +292,9 @@ def configure_desktop(
     from pathlib import Path
 
     from . import desktop_commands, voice
+    from .platforms import current
+
+    platform = current()
 
     output(
         "Native desktop readiness: "
@@ -278,12 +305,19 @@ def configure_desktop(
         )
     )
     output("Speech readiness: " + ", ".join(f"{name}={ready}" for name, ready in voice_readiness().items()))
+    if platform.system == "Windows":
+        for direction in ("input", "output"):
+            devices = platform.audio.device_names(direction)
+            output(f"Available {direction} devices: " + (", ".join(devices) or "none detected"))
     language = prompt("Speech language [en/hi/mr/auto, Enter to keep]: ").strip().lower()
     if language in {"en", "hi", "mr", "auto"}:
         settings = config.Settings.model_validate(settings.model_dump() | {"voice_language": language})
     microphone = prompt("Microphone device [Enter for current]: ").strip()
     if microphone:
         settings.microphone = microphone
+    speaker = prompt("Speaker device [Enter for current]: ").strip()
+    if speaker:
+        settings.speaker = speaker
     voice_name = prompt("Installed Piper voice name [Enter for current]: ").strip()
     if voice_name:
         settings.voice_name = voice_name

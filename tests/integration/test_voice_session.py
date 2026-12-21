@@ -68,3 +68,105 @@ def test_pipeline_failure_is_spoken(monkeypatch):
     monkeypatch.setattr(session, "speak", replies.append)
     assert session.run() == "Microphone device is unavailable."
     assert replies == ["Microphone device is unavailable."]
+
+
+def test_continuous_conversation_handles_followups_and_voice_dismissal(monkeypatch):
+    from contextlib import contextmanager
+
+    from balaji import voice_session
+
+    transcripts = iter(
+        [
+            "Explain local memory.",
+            "And how does that relate to context?",
+            "That's all.",
+        ]
+    )
+    captured = []
+
+    @contextmanager
+    def microphone_fixture(_cancel):
+        yield iter([frame(0)] * 2 + [frame(1200)] * 12 + [frame(0)] * 12)
+
+    monkeypatch.setattr(voice_session, "microphone", microphone_fixture)
+    monkeypatch.setattr(voice, "transcribe", lambda *_args, **_kwargs: next(transcripts))
+
+    def agent_stream(question, session, **_kwargs):
+        captured.append((question, session))
+        yield {"type": "done", "answer": f"Answer {len(captured)}"}
+
+    monkeypatch.setattr(agent, "ask_stream", agent_stream)
+    session = VoiceSession(lambda _: None, lambda *_: False)
+    monkeypatch.setattr(session, "speak", lambda _answer: None)
+
+    assert session.run_conversation(followups=True, inactivity_timeout=30) == "Goodbye."
+    assert captured == [
+        ("Explain local memory.", "desktop"),
+        ("And how does that relate to context?", "desktop"),
+    ]
+    assert session.dismissed_requested and not session.stop_listening_requested
+    assert session.status == VoiceState.IDLE
+
+
+def test_continuous_conversation_timeout_ends_standby(monkeypatch):
+    from balaji import voice_session
+
+    times = iter([10.0, 10.0, 12.0])
+    monkeypatch.setattr(voice_session.time, "monotonic", lambda: next(times))
+    session = VoiceSession(lambda _: None, lambda *_: False)
+    calls = []
+
+    def run(*_args, followup=False, **_kwargs):
+        calls.append(followup)
+        if followup:
+            session.last_transcript = ""
+            session.transition(VoiceState.IDLE)
+            return ""
+        session.transition(VoiceState.THINKING)
+        session.transition(VoiceState.SPEAKING)
+        session.transition(VoiceState.COMPLETED)
+        return "Completed"
+
+    monkeypatch.setattr(session, "run", run)
+    assert session.run_conversation(followups=True, inactivity_timeout=1) == "Completed"
+    assert calls == [False, True]
+    assert session.status == VoiceState.IDLE
+
+
+def test_stop_listening_is_distinct_from_dismissal(monkeypatch):
+    session = VoiceSession(lambda _: None, lambda *_: False)
+    replies = []
+    monkeypatch.setattr(session, "speak", replies.append)
+    assert session.run("Stop listening") == "Listening paused."
+    assert session.stop_listening_requested
+    assert not session.dismissed_requested
+    assert replies == ["Listening paused."]
+
+
+def test_wake_models_are_optional_independent_and_require_two_scores(monkeypatch):
+    from balaji import voice_session
+
+    class Model:
+        def __init__(self, phrase):
+            self.phrase = phrase
+
+        def reset(self):
+            return None
+
+        def predict(self, samples):
+            value = int(samples[0])
+            active = (self.phrase == "Hey Balaji" and value > 0) or (self.phrase == "Suno" and value < 0)
+            return {"wake": 0.9 if active else 0.0}
+
+    monkeypatch.setattr(voice_session.WakeDetector, "_load", staticmethod(lambda path: Model(path.stem)))
+    detector = voice_session.WakeDetector(
+        {"Hey Balaji": "Hey Balaji.npz", "Suno": "Suno.npz"}, threshold=0.6
+    )
+    assert not detector.detected(frame(1200))
+    assert detector.detected(frame(1200))
+    assert detector.last_phrase == "Hey Balaji"
+
+    detector.reset()
+    assert not detector.detected(frame(-1200))
+    assert detector.detected(frame(-1200))
+    assert detector.last_phrase == "Suno"

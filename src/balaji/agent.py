@@ -289,7 +289,12 @@ def _ask(
 
 
 def decide_approval(
-    token: str, approved: bool, *, caller: Caller | None = None, cancel: Cancellation | None = None
+    token: str,
+    approved: bool,
+    *,
+    caller: Caller | None = None,
+    cancel: Cancellation | None = None,
+    grant_mode: str | None = None,
 ) -> dict | None:
     # Direct Python callers use the process-owned authority, never a caller-supplied label.
     if caller is None:
@@ -299,4 +304,4 @@ def decide_approval(
         if not row:
             return None
         caller = state.local_caller(row["session_id"])
-    return dispatcher.decide(token, approved, caller, cancel=cancel)
+    return dispatcher.decide(token, approved, caller, cancel=cancel, grant_mode=grant_mode)

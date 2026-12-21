@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-alpha.3 · Cross-platform adapter preview
+
+- Added OS-specific platform services and initial Windows audio, desktop, shortcut, IPC, and user-task adapters.
+- Windows remains experimental and unverified; Linux remains the only advertised supported platform.
+- Added cross-platform architecture and acceptance reports. No upload or publication was performed.
+
 ## v0.1.0-alpha.2 · README and packaging refresh
 
 - Refreshed the GitHub/PyPI landing page with original branding, static architecture artwork, and genuine application screenshots.

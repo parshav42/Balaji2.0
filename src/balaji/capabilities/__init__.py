@@ -15,10 +15,12 @@ def load() -> None:
         from balaji.mcp.sdk import inventory
 
         before = {tool.id for tool in inventory.all()}
-        from . import browser, documents, linux, memory, scopedfs
+        from . import browser, documents, memory, scopedfs
 
         scopedfs.register()
-        linux.register()
+        from balaji.platforms import current
+
+        current().desktop.register_capabilities()
         memory.register()
         documents.register()
         browser.register()

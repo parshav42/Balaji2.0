@@ -13,11 +13,12 @@ import time
 import wave
 from array import array
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager, suppress
 from enum import StrEnum
 from pathlib import Path
 from threading import Event, Thread
+from typing import Any
 
 from balaji import agent, config, voice
 from balaji.inference_types import Cancellation, Cancelled, InferenceError
@@ -31,6 +32,7 @@ class VoiceState(StrEnum):
     IDLE = "idle"
     WAKE = "wake_detected"
     LISTENING = "listening"
+    FOLLOWUP_LISTENING = "followup_listening"
     TRANSCRIBING = "transcribing"
     THINKING = "thinking"
     EXECUTING = "executing"
@@ -43,9 +45,16 @@ class VoiceState(StrEnum):
 
 
 @contextmanager
-def microphone(cancel: Cancellation) -> Iterator[Iterator[bytes]]:
+def microphone(cancel: Cancellation) -> Generator[Iterator[bytes], None, None]:
     settings = config.load_settings()
-    device = settings.microphone
+    from .platforms import current
+
+    with current().audio.microphone(settings.microphone, cancel) as frames:
+        yield frames
+
+
+@contextmanager
+def linux_microphone(cancel: Cancellation, device: str) -> Generator[Iterator[bytes], None, None]:
     voice.debug_log(
         f"microphone backend={voice.AUDIO_BACKEND} configured_device={device!r} "
         "format=PCM_S16LE rate=16000 channels=1 frame_ms=80"
@@ -208,40 +217,66 @@ def capture(frames: Iterator[bytes], cancel: Cancellation, limit: int, threshold
 
 
 class WakeDetector:
-    """Load only an explicitly configured, local ONNX wake-word model."""
+    """Load only explicitly configured local models, independently per phrase."""
 
-    def __init__(self, model: str, threshold: float):
-        path = Path(model).expanduser()
+    def __init__(self, model: str | dict[str, str], threshold: float, phrase: str = "Hey Balaji"):
+        configured = model if isinstance(model, dict) else {phrase: model}
+        if not configured:
+            raise voice.VoiceSetupError("Configure a trained local model for at least one wake phrase.")
+        self.models: dict[str, Any] = {}
+        self.threshold = threshold
+        self.consecutive = {name: 0 for name in configured}
+        self.last_phrase = ""
+        for name, value in configured.items():
+            path = Path(value).expanduser()
+            self.models[name] = self._load(path)
+
+    @staticmethod
+    def _load(path: Path) -> Any:
         if not path.is_file() or path.suffix.lower() not in {".onnx", ".npz"}:
             raise voice.VoiceSetupError("Configure a trained local wake-word ONNX or NPZ model first.")
         if path.suffix.lower() == ".npz":
             from .wake_model import LinearWake
 
-            self.model = LinearWake(path)
-            self.threshold = threshold
-            self.consecutive = 0
-            return
+            return LinearWake(path)
         try:
             from openwakeword.model import Model  # type: ignore[import-not-found]
         except ImportError as exc:
             raise voice.VoiceSetupError("Install the optional wake extra to enable wake detection.") from exc
-        self.model = Model(wakeword_models=[str(path)], inference_framework="onnx")
-        self.threshold = threshold
-        self.consecutive = 0
+        return Model(wakeword_models=[str(path)], inference_framework="onnx")
+
+    def reset(self) -> None:
+        for name, model in self.models.items():
+            model.reset()
+            self.consecutive[name] = 0
+        self.last_phrase = ""
 
     def detected(self, frame: bytes) -> bool:
         import numpy as np  # type: ignore[import-not-found]
 
-        scores = self.model.predict(np.frombuffer(frame, dtype=np.int16))
-        self.consecutive = self.consecutive + 1 if max(scores.values(), default=0) >= self.threshold else 0
-        return self.consecutive >= 2
+        samples = np.frombuffer(frame, dtype=np.int16)
+        for name, model in self.models.items():
+            scores = model.predict(samples)
+            self.consecutive[name] = self.consecutive[name] + 1 if max(scores.values(), default=0) >= self.threshold else 0
+            if self.consecutive[name] >= 2:
+                self.last_phrase = name
+                return True
+        return False
+
+
+def configured_wake_models(settings: config.Settings) -> dict[str, str]:
+    models = settings.wake_models.copy()
+    if settings.wake_model:
+        models.setdefault(settings.wake_phrase, settings.wake_model)
+    return models
 
 
 def wait_for_wake(cancel: Cancellation, detector: WakeDetector | None = None) -> None:
     settings = config.load_settings()
-    detector = detector or WakeDetector(settings.wake_model, settings.wake_threshold)
-    detector.consecutive = 0
-    detector.model.reset()
+    detector = detector or WakeDetector(
+        configured_wake_models(settings), settings.wake_threshold, settings.wake_phrase
+    )
+    detector.reset()
     with microphone(cancel) as frames:
         for frame in frames:
             if detector.detected(frame):
@@ -261,21 +296,36 @@ class VoiceSession:
         self.cancel = Cancellation()
         self.status = VoiceState.IDLE
         self.last_answer = ""
+        self.last_transcript = ""
         self.muted = False
         self.detector: WakeDetector | None = None
         self.barge_in_requested = False
+        self.dismissed_requested = False
+        self.stop_listening_requested = False
+        self.stop_event = Event()
 
     def transition(self, status: VoiceState) -> None:
         transitions = {
-            VoiceState.IDLE: {VoiceState.WAKE, VoiceState.LISTENING, VoiceState.THINKING, VoiceState.MUTED},
+            VoiceState.IDLE: {
+                VoiceState.WAKE,
+                VoiceState.LISTENING,
+                VoiceState.FOLLOWUP_LISTENING,
+                VoiceState.THINKING,
+                VoiceState.MUTED,
+            },
             VoiceState.WAKE: {VoiceState.LISTENING},
             VoiceState.LISTENING: {VoiceState.TRANSCRIBING, VoiceState.THINKING, VoiceState.IDLE},
+            VoiceState.FOLLOWUP_LISTENING: {
+                VoiceState.TRANSCRIBING,
+                VoiceState.THINKING,
+                VoiceState.IDLE,
+            },
             VoiceState.TRANSCRIBING: {VoiceState.THINKING, VoiceState.IDLE},
             VoiceState.THINKING: {VoiceState.EXECUTING, VoiceState.APPROVAL, VoiceState.SPEAKING},
             VoiceState.EXECUTING: {VoiceState.EXECUTING, VoiceState.APPROVAL, VoiceState.SPEAKING},
             VoiceState.APPROVAL: {VoiceState.EXECUTING, VoiceState.SPEAKING},
             VoiceState.SPEAKING: {VoiceState.COMPLETED},
-            VoiceState.COMPLETED: {VoiceState.IDLE},
+            VoiceState.COMPLETED: {VoiceState.IDLE, VoiceState.FOLLOWUP_LISTENING},
             VoiceState.CANCELLED: {VoiceState.IDLE},
             VoiceState.MUTED: {VoiceState.IDLE},
             VoiceState.ERROR: {VoiceState.IDLE},
@@ -291,7 +341,73 @@ class VoiceSession:
         self.emit(status)
 
     def stop(self) -> None:
+        self.stop_event.set()
         self.cancel.cancel()
+
+    def run_conversation(
+        self,
+        text: str | None = None,
+        *,
+        wake: bool = False,
+        followups: bool = False,
+        inactivity_timeout: int = 30,
+        cancel: Cancellation | None = None,
+    ) -> str:
+        """Run one activated turn, then optionally listen for contextual follow-ups."""
+        self.stop_event.clear()
+        self.dismissed_requested = False
+        self.stop_listening_requested = False
+        answer = self.run(text, wake=wake, cancel=cancel)
+        if (
+            not followups
+            or self.stop_event.is_set()
+            or self.dismissed_requested
+            or self.stop_listening_requested
+            or self.muted
+            or self.status in {VoiceState.CANCELLED, VoiceState.ERROR}
+        ):
+            if self.status == VoiceState.COMPLETED:
+                self.transition(VoiceState.IDLE)
+            return answer
+
+        timeout = max(1, inactivity_timeout)
+        deadline = time.monotonic() + timeout
+        settings = config.load_settings()
+        while not self.stop_event.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if self.status == VoiceState.FOLLOWUP_LISTENING:
+                    self.transition(VoiceState.IDLE)
+                return answer
+            turn_cancel = Cancellation()
+            self.cancel = turn_cancel
+            self.transition(VoiceState.FOLLOWUP_LISTENING)
+            turn_answer = self.run(
+                followup=True,
+                silent_if_empty=True,
+                capture_timeout=max(1, min(settings.recording_limit, math.ceil(remaining))),
+                cancel=turn_cancel,
+            )
+            if (
+                self.last_transcript
+                or self.dismissed_requested
+                or self.stop_listening_requested
+                or self.status in {VoiceState.CANCELLED, VoiceState.ERROR}
+            ):
+                answer = turn_answer
+            if (
+                self.stop_event.is_set()
+                or self.dismissed_requested
+                or self.stop_listening_requested
+                or self.muted
+                or self.status in {VoiceState.CANCELLED, VoiceState.ERROR}
+            ):
+                if self.status == VoiceState.COMPLETED:
+                    self.transition(VoiceState.IDLE)
+                return answer
+            if self.last_transcript:
+                deadline = time.monotonic() + timeout
+        return answer
 
     def speak(self, answer: str) -> None:
         settings = config.load_settings()
@@ -336,11 +452,21 @@ class VoiceSession:
         self.last_answer = answer
         return answer
 
-    def run(self, text: str | None = None, *, wake: bool = False, cancel: Cancellation | None = None) -> str:
-        if self.status != VoiceState.IDLE:
+    def run(
+        self,
+        text: str | None = None,
+        *,
+        wake: bool = False,
+        followup: bool = False,
+        silent_if_empty: bool = False,
+        capture_timeout: int | None = None,
+        cancel: Cancellation | None = None,
+    ) -> str:
+        if self.status != VoiceState.IDLE and not (followup and self.status == VoiceState.FOLLOWUP_LISTENING):
             self.transition(VoiceState.IDLE)
         self.barge_in_requested = False
         self.last_answer = ""
+        self.last_transcript = ""
         if self.muted:
             self.transition(VoiceState.MUTED)
             return "Microphone muted."
@@ -357,13 +483,24 @@ class VoiceSession:
                 )
                 if wake:
                     if not self.detector:
-                        self.detector = WakeDetector(settings.wake_model, settings.wake_threshold)
+                        self.detector = WakeDetector(
+                            configured_wake_models(settings), settings.wake_threshold, settings.wake_phrase
+                        )
                     wait_for_wake(self.cancel, self.detector)
                     self.transition(VoiceState.WAKE)
-                self.transition(VoiceState.LISTENING)
+                if not followup:
+                    self.transition(VoiceState.LISTENING)
                 with microphone(self.cancel) as frames:
-                    recorded = capture(frames, self.cancel, settings.recording_limit, settings.vad_threshold)
+                    recorded = capture(
+                        frames,
+                        self.cancel,
+                        min(settings.recording_limit, capture_timeout or settings.recording_limit),
+                        settings.vad_threshold,
+                    )
                 if not recorded:
+                    if silent_if_empty:
+                        self.transition(VoiceState.IDLE)
+                        return ""
                     self.transition(VoiceState.THINKING)
                     self.transition(VoiceState.SPEAKING)
                     answer = self.speak_response(voice.REPEAT_PROMPT)
@@ -386,13 +523,24 @@ class VoiceSession:
                         answer = self.speak_response(voice.REPEAT_PROMPT)
                         self.transition(VoiceState.COMPLETED)
                         return answer
+                self.last_transcript = text.strip()
             if not text.strip():
                 self.transition(VoiceState.THINKING)
                 self.transition(VoiceState.SPEAKING)
                 answer = self.speak_response(voice.REPEAT_PROMPT)
                 self.transition(VoiceState.COMPLETED)
                 return answer
-            if text.strip().casefold().rstrip("!.") in {
+            command = " ".join(re.sub(r"[^\w\s]", "", text.casefold()).split())
+            if command in {"go to sleep", "stop listening", "thats all", "goodbye balaji", "thank you balaji"}:
+                self.dismissed_requested = command != "stop listening"
+                self.stop_listening_requested = command == "stop listening"
+                message = "Listening paused." if self.stop_listening_requested else "Goodbye."
+                self.transition(VoiceState.THINKING)
+                self.transition(VoiceState.SPEAKING)
+                answer = self.speak_response(message)
+                self.transition(VoiceState.COMPLETED)
+                return answer
+            if command in {
                 "stop",
                 "balaji stop",
                 "hey balaji stop",
@@ -406,13 +554,15 @@ class VoiceSession:
             self.transition(VoiceState.THINKING)
             result = None
 
-            def approve_action(label: str, arguments: dict) -> bool:
+            def approve_action(label: str, arguments: dict) -> bool | str:
                 self.transition(VoiceState.APPROVAL)
                 voice.debug_log(f"permission=prompt tool={label}")
                 approved = self.approve({"tool_name": label, "arguments": arguments})
                 self.transition(VoiceState.EXECUTING)
                 voice.debug_log(f"approval={approved}")
-                return approved and not self.cancel.cancelled
+                return approved if approved in {"session", "always"} and not self.cancel.cancelled else bool(
+                    approved and not self.cancel.cancelled
+                )
 
             try:
                 for event in agent.ask_stream(
@@ -435,7 +585,13 @@ class VoiceSession:
                 decision = self.approve(pending)
                 self.cancel.check()
                 self.transition(VoiceState.EXECUTING)
-                decision_result = agent.decide_approval(pending["id"], decision, caller=caller, cancel=self.cancel)
+                decision_result = agent.decide_approval(
+                    pending["id"],
+                    bool(decision),
+                    caller=caller,
+                    cancel=self.cancel,
+                    grant_mode=decision if decision in {"session", "always"} else None,
+                )
                 answer = decision_result["result"] if decision_result else "Approval expired."
                 pending = None
             self.last_answer = answer

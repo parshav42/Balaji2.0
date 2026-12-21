@@ -15,17 +15,17 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("model")
     parser.add_argument("manifest", type=Path, help="CSV with columns path,label (positive or negative)")
+    parser.add_argument("--phrase", choices=["Hey Balaji", "Balaji", "Suno"], default="Hey Balaji")
     parser.add_argument("--threshold", type=float, default=0.6)
     args = parser.parse_args()
     counts = {"positive": 0, "negative": 0, "missed": 0, "false_activations": 0}
-    detector = WakeDetector(args.model, args.threshold)
+    detector = WakeDetector(args.model, args.threshold, args.phrase)
     with args.manifest.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             label = row["label"]
             if label not in {"positive", "negative"}:
                 raise ValueError("Use positive or negative labels")
-            detector.model.reset()
-            detector.consecutive = 0
+            detector.reset()
             detected = False
             with wave.open(str(args.manifest.parent / row["path"]), "rb") as audio:
                 if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (16000, 1, 2):
@@ -44,6 +44,7 @@ def main() -> None:
         json.dumps(
             {
                 **counts,
+                "phrase": args.phrase,
                 "missed_clip_rate": counts["missed"] / counts["positive"],
                 "false_activation_clip_rate": counts["false_activations"] / counts["negative"],
             },
