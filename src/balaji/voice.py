@@ -325,10 +325,16 @@ def transcribe(wav_path: Path, output_stem: Path, *, cancel: Cancellation | None
             language,
         ]
         if language == "en" and config.load_settings().voice_app_hints:
+            settings = config.load_settings()
+            base_prompt = "Desktop applications include Brave, Terminal, Calculator, Visual Studio Code, Firefox, Chrome, GitHub, Ollama and Balaji."
+            vocabulary = [term.strip() for term in settings.personal_vocabulary if term.strip()]
+            hints = base_prompt
+            if vocabulary:
+                hints += " Personal and technical vocabulary includes " + ", ".join(vocabulary[:100]) + "."
             command.extend(
                 [
                     "--prompt",
-                    "Desktop applications include Brave, Terminal, Calculator, Visual Studio Code, Firefox, Chrome, GitHub, Ollama and Balaji.",
+                    hints,
                 ]
             )
         if cancel:

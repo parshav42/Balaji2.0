@@ -44,6 +44,7 @@ class Settings(BaseModel):
     speaker: str = "default"
     voice_app_hints: bool = True
     application_aliases: dict[str, str] = Field(default_factory=dict, max_length=64)
+    personal_vocabulary: list[str] = Field(default_factory=list, max_length=100)
     voice_name: str = ""
     speaking_speed: float = Field(default=1.0, ge=0.5, le=2.0)
     wake_enabled: bool = False

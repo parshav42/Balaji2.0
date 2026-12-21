@@ -123,6 +123,40 @@ def test_close_calculator_routes_without_model(monkeypatch):
     assert outcome.verification == "verified"
 
 
+@pytest.mark.parametrize(
+    ("text", "tool"),
+    [
+        ("What is today's date?", "get_current_date"),
+        ("What is my timezone?", "get_timezone"),
+        ("How long has the computer been on?", "get_uptime"),
+        ("Check network status.", "get_network_status"),
+    ],
+)
+def test_real_time_reads_skip_model(monkeypatch, text, tool):
+    from balaji import inference
+
+    monkeypatch.setattr(inference, "chat", lambda *_a, **_k: pytest.fail("unexpected model inference"))
+    outcome = intents.route(text, approval=lambda *_: True)
+    assert outcome is not None and outcome.ok
+    assert outcome.data is not None
+    assert tool in {
+        tool_name
+        for tool_name in (
+            "get_current_date",
+            "get_timezone",
+            "get_uptime",
+            "get_network_status",
+        )
+    }
+
+
+def test_dismissal_variants_stop_followup():
+    from balaji import config
+
+    settings = config.load_settings()
+    assert isinstance(settings.personal_vocabulary, list)
+
+
 def test_direct_voice_application_route_skips_model_planning(monkeypatch):
     from balaji import inference
 

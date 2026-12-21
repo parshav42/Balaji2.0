@@ -6,9 +6,14 @@ Agent entry points use the MCP permission dispatcher.
 
 from __future__ import annotations
 
+import os
 import re
+import socket
+import time
 from collections.abc import Callable
 from datetime import datetime
+
+import psutil
 
 from . import storage
 from .inference_types import Cancellation
@@ -22,6 +27,71 @@ SECRET_RE = re.compile(
 
 def _time() -> Outcome:
     return Outcome("success", datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"))
+
+
+def _date() -> Outcome:
+    now = datetime.now().astimezone()
+    return Outcome(
+        "success",
+        now.strftime("%A, %d %B %Y"),
+        {"date": now.strftime("%Y-%m-%d"), "timezone": str(now.tzinfo), "retrieved_at": now.isoformat()},
+    )
+
+
+def _timezone() -> Outcome:
+    from . import config
+
+    now = datetime.now().astimezone()
+    settings = config.load_settings()
+    timezone_name = settings.timezone or os.environ.get("TZ") or str(now.tzinfo)
+    return Outcome(
+        "success",
+        f"Timezone: {timezone_name}",
+        {"timezone": timezone_name, "utc_offset": now.strftime("%z"), "retrieved_at": now.isoformat()},
+    )
+
+
+def _uptime() -> Outcome:
+    now = time.time()
+    seconds = max(0, int(now - psutil.boot_time()))
+    days, remainder = divmod(seconds, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes = remainder // 60
+    return Outcome(
+        "success",
+        f"System uptime: {days}d {hours}h {minutes}m",
+        {"uptime_seconds": seconds, "retrieved_at": datetime.now().astimezone().isoformat()},
+    )
+
+
+def _network_status() -> Outcome:
+    from . import config
+
+    interfaces = []
+    for name in psutil.net_if_addrs():
+        stats = psutil.net_if_stats().get(name)
+        if stats and stats.isup:
+            interfaces.append(name)
+    configured = config.load_settings().network_mode
+    internet = False
+    if configured == "online":
+        try:
+            socket.create_connection(("1.1.1.1", 53), timeout=0.5).close()
+            internet = True
+        except OSError:
+            pass
+    return Outcome(
+        "success",
+        "Network policy: "
+        f"{configured}. Active interfaces: {', '.join(interfaces) or 'none'}. "
+        f"Internet connectivity: {'available' if internet else 'not verified'}.",
+        {
+            "configured_mode": configured,
+            "active_interfaces": interfaces,
+            "internet_connectivity": "available" if internet else "not_verified",
+            "retrieved_at": datetime.now().astimezone().isoformat(),
+        },
+    )
 
 
 def _remember(fact: str) -> Outcome:
@@ -97,6 +167,10 @@ def _list_documents() -> Outcome:
 
 _IMPLEMENTATIONS: dict[str, Callable[..., Outcome]] = {
     "get_current_time": _time,
+    "get_current_date": _date,
+    "get_timezone": _timezone,
+    "get_uptime": _uptime,
+    "get_network_status": _network_status,
     "remember_fact": _remember,
     "search_memory": _memory,
     "create_task": _create,

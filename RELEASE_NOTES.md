@@ -1,4 +1,4 @@
-# BALAJI AI 0.1.0a4 · TestPyPI preview
+# BALAJI AI 0.1.0a5 · Experimental TestPyPI preview
 
 This experimental candidate adds consented consecutive turns, scoped permission choices, independent wake models and Windows supervision. See [installation](docs/INSTALL.md), [Windows acceptance](docs/WINDOWS_TEST.md) and [wake evaluation](docs/WAKE_WORD_EVALUATION.md).
 

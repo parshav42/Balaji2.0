@@ -71,6 +71,10 @@ BUILTINS = {
     tool.name: tool
     for tool in (
         _tool("get_current_time", "Get current local date and time", "time.read", True),
+        _tool("get_current_date", "Get the current local date", "time.read", True),
+        _tool("get_timezone", "Get the configured or host timezone", "time.read", True),
+        _tool("get_uptime", "Get local system uptime", "system.read", True),
+        _tool("get_network_status", "Check local network interfaces and configured policy", "network.access", True),
         _tool("list_tasks", "List local tasks", "tasks.read", True, {"include_done": {"type": "boolean"}}),
         _tool(
             "create_task",

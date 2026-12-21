@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0a5 · Experimental desktop and live-read upgrade
+
+- Added deterministic close routing for named applications, contextual references and the current window.
+- Added Linux AT-SPI and Windows UI Automation close capabilities with post-action verification.
+- Added deterministic local date, timezone, uptime and network-status reads.
+- Added configurable personal/technical vocabulary hints for English speech recognition.
+- Expanded dismissal phrases and retained explicit wake-word disablement without a validated model.
+- Physical human speech, wake, Windows, eight-hour endurance and public PyPI gates remain unverified.
+
 ## 0.1.0a4 · Experimental conversation preview
 
 - Added consented follow-up listening, inactivity timeout, voice dismissal and separate pause controls.

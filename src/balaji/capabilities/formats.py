@@ -6,7 +6,9 @@ import csv
 import io
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree
+from typing import Any
+
+from defusedxml import ElementTree
 
 TEXT_FORMATS = {
     ".txt",
@@ -40,7 +42,7 @@ def extract_archive(data: bytes, suffix: str) -> list[tuple[int | None, str]]:
         if len(files) > 1000 or sum(item.file_size for item in files) > MAX_EXPANDED:
             raise ValueError("Document archive exceeds extraction limits")
 
-        def xml(name: str) -> ElementTree.Element:
+        def xml(name: str) -> Any:
             raw = archive.read(name)
             if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
                 raise ValueError("Document XML declarations are unsafe")

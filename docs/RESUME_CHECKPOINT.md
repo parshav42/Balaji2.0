@@ -1,5 +1,17 @@
 # Phase 11 local checkpoint
 
+## December 21 alpha 5 engineering resume
+
+- GitHub authentication was restored and the close-routing commit was pushed to `origin/balaji`.
+- Added deterministic close routing and Linux/Windows close capabilities for the reported Defect A.
+- Added deterministic local date, timezone, uptime and network reads.
+- Added personal/technical vocabulary hints and expanded voice-dismissal phrases.
+- Replaced Office XML parsing with `defusedxml`.
+- Current verification: 247 pytest tests pass, 2 opt-in tests skip; frontend production build passes.
+- Package: `0.1.0a5` wheel and source archive built; both pass Twine validation; clean wheel reports `Balaji AI 0.1.0a5`.
+- Blocked: human voice/WER/CER testing, physical close ten-cycle testing, wake recall/false-activation calibration, Windows physical session, eight-hour endurance, and TestPyPI credentials.
+- Public PyPI remains blocked until the mandatory physical and endurance gates pass.
+
 ## December 21 application-close repair
 
 Implemented the reported application-closing defect as a deterministic desktop route.

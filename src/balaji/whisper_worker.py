@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def main() -> None:
-    import _pywhispercpp as api
+    import _pywhispercpp as api  # type: ignore[import-not-found]
     from pywhispercpp.model import Model
 
     parser = argparse.ArgumentParser()

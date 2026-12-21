@@ -14,6 +14,10 @@ _TIME = {"what time is it", "what is the time", "what's the time", "current time
 _TASKS = {"show my tasks", "list my tasks", "what are my tasks", "show my pending tasks", "/tasks"}
 _MEMORY = {"show my saved memories", "show my memories", "list my memories", "/memory"}
 _STATUS = {"check system status", "show system status", "system status", "/status"}
+_DATE = {"what is today's date", "what is the date", "today's date", "tell me today's date"}
+_UPTIME = {"how long has the computer been on", "what is the system uptime", "check uptime"}
+_NETWORK = {"check network status", "check internet status", "are we online", "is the internet available"}
+_TIMEZONE = {"what timezone am i in", "what is my timezone", "current timezone"}
 
 
 def incomplete_application_request(command: str) -> bool:
@@ -28,6 +32,14 @@ def incomplete_application_request(command: str) -> bool:
 
 def public_info_tool(command: str) -> str | None:
     """Exact offline public reads suitable for lower-risk speech routing."""
+    if command in _DATE:
+        return "get_current_date"
+    if command in _UPTIME:
+        return "get_uptime"
+    if command in _NETWORK:
+        return "get_network_status"
+    if command in _TIMEZONE:
+        return "get_timezone"
     if command in {
         "how much ram is available",
         "how much memory is available",

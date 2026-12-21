@@ -321,8 +321,7 @@ def close_application(args: dict, cancel: Cancellation) -> Outcome:
         except (OSError, ValueError, subprocess.TimeoutExpired):
             remaining = None
         if remaining is not None and not any(
-            identity in window.casefold() or app["name"].casefold() in window.casefold()
-            for window in remaining
+            identity in window.casefold() or app["name"].casefold() in window.casefold() for window in remaining
         ):
             return Outcome("success", f"{app['name']} is closed.", {"application": app["id"], "name": app["name"]})
     return Outcome("failure", f"{app['name']} did not close; it may have unsaved work.", {"application": app["id"]})
@@ -336,7 +335,9 @@ def close_current_window(args: dict, cancel: Cancellation) -> Outcome:
         elements = (observed.data or {}).get("elements", [])
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return Outcome("failure", "Desktop observation unavailable. Check AT-SPI and compositor support.")
-    candidates = [element for element in elements if element.get("focused") and element.get("role") in {"frame", "window"}]
+    candidates = [
+        element for element in elements if element.get("focused") and element.get("role") in {"frame", "window"}
+    ]
     if not candidates:
         candidates = [element for element in elements if element.get("role") in {"frame", "window"}]
     if not candidates:

@@ -258,7 +258,9 @@ class WakeDetector:
         samples = np.frombuffer(frame, dtype=np.int16)
         for name, model in self.models.items():
             scores = model.predict(samples)
-            self.consecutive[name] = self.consecutive[name] + 1 if max(scores.values(), default=0) >= self.threshold else 0
+            self.consecutive[name] = (
+                self.consecutive[name] + 1 if max(scores.values(), default=0) >= self.threshold else 0
+            )
             if self.consecutive[name] >= 2:
                 self.last_phrase = name
                 return True
@@ -274,9 +276,7 @@ def configured_wake_models(settings: config.Settings) -> dict[str, str]:
 
 def wait_for_wake(cancel: Cancellation, detector: WakeDetector | None = None) -> None:
     settings = config.load_settings()
-    detector = detector or WakeDetector(
-        configured_wake_models(settings), settings.wake_threshold, settings.wake_phrase
-    )
+    detector = detector or WakeDetector(configured_wake_models(settings), settings.wake_threshold, settings.wake_phrase)
     detector.reset()
     with microphone(cancel) as frames:
         for frame in frames:
@@ -289,7 +289,11 @@ class VoiceSession:
     """Single shared agent turn with exact deferred approval and interruptible speech."""
 
     def __init__(
-        self, emit: Callable[[VoiceState], None], approve: Callable[[dict], ApprovalDecision], *, session: str = "desktop"
+        self,
+        emit: Callable[[VoiceState], None],
+        approve: Callable[[dict], ApprovalDecision],
+        *,
+        session: str = "desktop",
     ):
         self.emit = emit
         self.approve = approve
@@ -533,7 +537,16 @@ class VoiceSession:
                 self.transition(VoiceState.COMPLETED)
                 return answer
             command = " ".join(re.sub(r"[^\w\s]", "", text.casefold()).split())
-            if command in {"go to sleep", "stop listening", "thats all", "goodbye balaji", "thank you balaji"}:
+            if command in {
+                "go to sleep",
+                "stop listening",
+                "thats all",
+                "goodbye",
+                "bye",
+                "goodbye balaji",
+                "thank you",
+                "thank you balaji",
+            }:
                 self.dismissed_requested = command != "stop listening"
                 self.stop_listening_requested = command == "stop listening"
                 message = "Listening paused." if self.stop_listening_requested else "Goodbye."

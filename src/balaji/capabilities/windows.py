@@ -241,7 +241,9 @@ def close_application(args: dict, cancel: Cancellation) -> Outcome:
 def register() -> None:
     target = {"id": {"type": "string", "maxLength": 32}, "name": {"type": "string", "maxLength": 160}}
     text = scopedfs.TEXT
-    entries: tuple[tuple[str, Callable[[dict, Cancellation], Outcome], dict[str, Any], list[str], str, bool, str], ...] = (
+    entries: tuple[
+        tuple[str, Callable[[dict, Cancellation], Outcome], dict[str, Any], list[str], str, bool, str], ...
+    ] = (
         ("list_applications", applications, {"query": text}, [], "system.read", True, "read"),
         ("open_application", open_application, {"application": text}, ["application"], "system.read", False, "read"),
         ("inspect_desktop", inspect, {"windows_only": {"type": "boolean"}}, [], "desktop.control", False, "reversible"),
@@ -275,6 +277,8 @@ def register() -> None:
             side_effect=side_effect,
             handler=handler,
             platforms=("win32",),
-            provider="accessibility" if name in {"inspect_desktop", "switch_window", "click_element", "enter_text"} else "platform",
+            provider="accessibility"
+            if name in {"inspect_desktop", "switch_window", "click_element", "enter_text"}
+            else "platform",
             capabilities=("Windows UI Automation",),
         )
