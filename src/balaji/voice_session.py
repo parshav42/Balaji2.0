@@ -18,7 +18,7 @@ from contextlib import contextmanager, suppress
 from enum import StrEnum
 from pathlib import Path
 from threading import Event, Thread
-from typing import Any
+from typing import Any, Literal
 
 from balaji import agent, config, voice
 from balaji.inference_types import Cancellation, Cancelled, InferenceError
@@ -26,6 +26,7 @@ from balaji.mcp import state
 
 FRAME_SAMPLES = 1280
 FRAME_BYTES = FRAME_SAMPLES * 2
+ApprovalDecision = bool | Literal["once", "session", "always"]
 
 
 class VoiceState(StrEnum):
@@ -288,7 +289,7 @@ class VoiceSession:
     """Single shared agent turn with exact deferred approval and interruptible speech."""
 
     def __init__(
-        self, emit: Callable[[VoiceState], None], approve: Callable[[dict], bool], *, session: str = "desktop"
+        self, emit: Callable[[VoiceState], None], approve: Callable[[dict], ApprovalDecision], *, session: str = "desktop"
     ):
         self.emit = emit
         self.approve = approve
@@ -499,7 +500,8 @@ class VoiceSession:
                     )
                 if not recorded:
                     if silent_if_empty:
-                        self.transition(VoiceState.IDLE)
+                        if not followup:
+                            self.transition(VoiceState.IDLE)
                         return ""
                     self.transition(VoiceState.THINKING)
                     self.transition(VoiceState.SPEAKING)
@@ -554,15 +556,17 @@ class VoiceSession:
             self.transition(VoiceState.THINKING)
             result = None
 
-            def approve_action(label: str, arguments: dict) -> bool | str:
+            def approve_action(label: str, arguments: dict) -> ApprovalDecision:
                 self.transition(VoiceState.APPROVAL)
                 voice.debug_log(f"permission=prompt tool={label}")
                 approved = self.approve({"tool_name": label, "arguments": arguments})
                 self.transition(VoiceState.EXECUTING)
                 voice.debug_log(f"approval={approved}")
-                return approved if approved in {"session", "always"} and not self.cancel.cancelled else bool(
-                    approved and not self.cancel.cancelled
-                )
+                if self.cancel.cancelled:
+                    return False
+                if approved in {"once", "session", "always"}:
+                    return approved
+                return bool(approved)
 
             try:
                 for event in agent.ask_stream(
@@ -585,12 +589,15 @@ class VoiceSession:
                 decision = self.approve(pending)
                 self.cancel.check()
                 self.transition(VoiceState.EXECUTING)
+                grant_mode: Literal["session", "always"] | None = (
+                    decision if decision == "session" else "always" if decision == "always" else None
+                )
                 decision_result = agent.decide_approval(
                     pending["id"],
                     bool(decision),
                     caller=caller,
                     cancel=self.cancel,
-                    grant_mode=decision if decision in {"session", "always"} else None,
+                    grant_mode=grant_mode,
                 )
                 answer = decision_result["result"] if decision_result else "Approval expired."
                 pending = None

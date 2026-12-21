@@ -302,7 +302,7 @@ class WindowsBackground:
         return self._task("Scheduler", ("schedule", "service"), enabled)
 
     def desktop_service(self, enabled: bool) -> Path:
-        return self._task("Desktop", ("desktop",), enabled)
+        return self._task("Desktop", ("desktop-service", "run"), enabled)
 
 
 class WindowsPlatform:

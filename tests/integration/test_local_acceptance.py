@@ -57,11 +57,10 @@ def test_application_workflow(monkeypatch, tmp_path):
 
     assert intents.route("Could you please open my work browser?", approval=approve).verification == "verified"
     storage.init_db()
-    assert not intents.route("Open Brave", approval=lambda *_: False).ok
-    assert intents.route("Open Brave", approval=approve).verification == "verified"
+    assert intents.route("Open Brave", approval=lambda *_: pytest.fail("installed app launch needs no prompt")).ok
     assert len(calls) == 1
     entry.write_text("new version")
-    assert intents.route("Open Brave", approval=approve).ok
+    assert intents.route("Open Brave", approval=lambda *_: pytest.fail("installed app launch needs no prompt")).ok
     assert len(calls) == 2
     monkeypatch.setattr(linux, "bridge", lambda *a: {"windows": ["Brave Browser news - Firefox"]})
     assert not linux.showing({"application": entry.name, "name": app["name"]}, Cancellation())

@@ -15,7 +15,13 @@ balaji voice
 
 `balaji web` includes browser voice conversations with silence detection and approval prompts. Raw recordings are processed in temporary directories and removed after use.
 
-For one-turn-at-a-time physical microphone testing with the full desktop capture, VAD, Whisper, routing and speech pipeline, run `balaji voice --debug` in a graphical-session terminal. Press Enter before each command and `q` to quit. Diagnostics print the selected input, live audio levels, transcription, confidence gate, tool arguments, execution result and spoken answer. Debug mode does not save raw audio; temporary capture files are removed after the turn. Explicit application launches and local time/system reads use deterministic routing without model planning. Existing application permissions and approval prompts still apply.
+## Desktop listening and conversation consent
+
+`balaji desktop` provides the tray and floating orb. Wake detection and follow-up microphone capture are off by default. In desktop Settings, enable **Allow 30-second follow-up microphone listening after activation** to keep the same conversation active for follow-up commands; the inactivity timeout defaults to 30 seconds and can be changed from 5 to 300 seconds. This is separate from wake-word consent. “Stop listening” pauses capture until manual resume; “Go to sleep”, “That's all”, “Goodbye Balaji” and “Thank you, Balaji” end the conversation and return to standby.
+
+Configure wake detection only after evaluating a local phrase model. `balaji voice-config --wake-model /absolute/path/model.npz --phrase 'Hey Balaji' --wake on` configures one phrase; the desktop Settings page supports independent paths for **Hey Balaji**, **Balaji** and **Suno**. The latter two are optional. No wake model or persistent listening is enabled by default. Keep tray/keyboard activation available as a fallback.
+
+For one-turn-at-a-time physical microphone testing with the full desktop capture, VAD, Whisper, routing and speech pipeline, run `balaji voice --debug` in a graphical-session terminal. Press Enter before each command and `q` to quit. Diagnostics print the selected input, live audio levels, transcription, confidence gate, tool arguments, execution result and spoken answer. Debug mode does not save raw audio; temporary capture files are removed after the turn. Explicit application launches and local time/system reads use deterministic routing without model planning. All actions still pass through centralized authorization; exact installed-app launches are classified as low risk, while higher-risk capabilities retain approval prompts.
 
 ## Phase 6 hands-free mode
 

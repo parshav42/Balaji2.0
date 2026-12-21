@@ -406,14 +406,14 @@ Windows adapters and Windows-only dependency markers are present, but no Windows
 Outstanding implementation and acceptance gaps:
 
 - Windows clipboard tools and native desktop notification toasts are not implemented. Scheduled reminder delivery without a live tray is incomplete.
-- Task Scheduler registration uses limited user privileges, but automatic crash restart/recovery behavior is not configured or tested.
+- Task Scheduler registration uses limited user privileges. A hidden supervisor now restarts the Windows desktop child after nonzero exit with exponential delay; the supervisor itself and its behavior remain unverified on an actual Windows session.
 - Windows Ollama discovery exists; a checksum/license-verified Windows runtime provisioning flow does not. Setup requests manual installation instead.
 - UIA, application launch, global shortcut registration, local IPC access control, and orb focus/lifecycle need real Windows-session tests.
 - Browser automation and document workflows need fresh Windows package/runtime validation.
 - The added Windows CI job has not run and does not cover physical devices.
 
-### Linux full-suite resource block
+### Historical Linux resource-blocked suite and current result
 
-The current full pytest run was 220 passed, 8 failed, 2 skipped. The failures were existing MCP/browser tool admission tests; the environment had 352 MiB available against the existing 384 MiB reserve, and the resource gate denied optional work. Re-run the full suite with sufficient available memory before release. See [Linux acceptance](./LINUX_ACCEPTANCE_REPORT.md) and [cross-platform matrix](./CROSS_PLATFORM_TEST_MATRIX.md).
+An earlier full pytest run was 220 passed, 8 failed, and 2 skipped with 352 MiB available against the existing 384 MiB reserve; optional work was denied and the threshold was not weakened. After the always-on changes and an update to the installed-application approval expectation, the full Linux suite passed 238 tests with 2 skipped in 64.52 seconds. Ruff and mypy also passed. This does not resolve the physical Windows, wake accuracy, eight-hour stability, or compositor acceptance gaps described above. See [Linux acceptance](./LINUX_ACCEPTANCE_REPORT.md) and [cross-platform matrix](./CROSS_PLATFORM_TEST_MATRIX.md).
 
 Do not advertise Windows support or mark the cross-platform release ready until these items have evidence. See [cross-platform architecture](./CROSS_PLATFORM_ARCHITECTURE.md) and [Windows acceptance](./WINDOWS_ACCEPTANCE_REPORT.md).

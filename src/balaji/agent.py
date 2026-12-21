@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
 from contextlib import closing
+from typing import Literal
 
 from . import config, followups, inference, intents, storage
 from .inference_types import Cancellation, MessageAccumulator
@@ -42,7 +42,7 @@ def _tool_calls(message: dict) -> list[tuple[str, dict]]:
 def ask(
     question: str,
     session: str = "local",
-    approval: Callable[[str, dict], bool] | None = None,
+    approval: dispatcher.Approval | None = None,
     *,
     cancel: Cancellation | None = None,
     caller: Caller | None = None,
@@ -65,7 +65,7 @@ def ask(
 def ask_stream(
     question: str,
     session: str = "local",
-    approval: Callable[[str, dict], bool] | None = None,
+    approval: dispatcher.Approval | None = None,
     *,
     cancel: Cancellation | None = None,
     caller: Caller | None = None,
@@ -98,7 +98,7 @@ def _stream_message(messages: list[dict], turn: inference.Turn, excerpts: list[d
 def _ask(
     question: str,
     session: str,
-    approval: Callable[[str, dict], bool] | None,
+    approval: dispatcher.Approval | None,
     *,
     stream: bool,
     cancel: Cancellation,
@@ -294,7 +294,7 @@ def decide_approval(
     *,
     caller: Caller | None = None,
     cancel: Cancellation | None = None,
-    grant_mode: str | None = None,
+    grant_mode: Literal["session", "always"] | None = None,
 ) -> dict | None:
     # Direct Python callers use the process-owned authority, never a caller-supplied label.
     if caller is None:

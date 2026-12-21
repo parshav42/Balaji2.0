@@ -110,8 +110,8 @@ def test_direct_voice_application_route_skips_model_planning(monkeypatch):
 
 
 def test_installed_application_launch_is_low_risk_and_needs_no_repeat_prompt(monkeypatch):
-    from balaji.mcp import dispatcher, state
     from balaji.capabilities import load
+    from balaji.mcp import dispatcher, state
 
     load()
     monkeypatch.setattr(

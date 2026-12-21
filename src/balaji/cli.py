@@ -33,7 +33,7 @@ def _parser() -> argparse.ArgumentParser:
     autostart = sub.add_parser("autostart", help="Explicitly manage graphical login startup")
     autostart.add_argument("action", choices=["enable", "disable"])
     supervisor = sub.add_parser("desktop-service", help="Prepare optional supervised desktop unit")
-    supervisor.add_argument("action", choices=["install", "remove"])
+    supervisor.add_argument("action", choices=["install", "remove", "run"], help=argparse.SUPPRESS)
     service = sub.add_parser("service", help="Manage the optional user-level scheduler service")
     service.add_argument("action", choices=["install", "remove"])
     schedule = sub.add_parser("schedule", help="Manage persistent reminders and scheduled local workflows")
@@ -306,6 +306,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.command == "autostart":
                 print(desktop_commands.autostart(args.action == "enable"))
             elif args.command == "desktop-service":
+                if args.action == "run":
+                    if current().system != "Windows":
+                        raise ValueError("The desktop supervisor is only used by the Windows login task.")
+                    from .desktop_supervisor import run as supervise_desktop
+
+                    return supervise_desktop()
                 print(desktop_commands.desktop_service_file(args.action == "install"))
             elif args.command == "service":
                 print(desktop_commands.service_file(args.action == "install"))

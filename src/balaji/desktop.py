@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (  # type: ignore[import-not-found]
 from . import config, desktop_ipc, scheduler, storage
 from .capabilities import load
 from .platforms import current
-from .voice_session import VoiceSession, VoiceState
+from .voice_session import ApprovalDecision, VoiceSession, VoiceState
 
 COLORS = {
     VoiceState.WAKE: "#f9a537",
@@ -321,7 +321,7 @@ class Controller(QWidget):
 
     def request_approval(self, pending):
         event = Event()
-        decision: list[bool | str] = [False]
+        decision: list[ApprovalDecision] = [False]
         self.approval.emit((pending, event, decision))
         deadline = time.monotonic() + 590
         while not event.wait(0.1):
@@ -365,7 +365,7 @@ class Controller(QWidget):
         for label, value in (
             ("Deny", False),
             ("Allow once", "once"),
-            ("Allow this session", "session"),
+            ("Allow this session (safe reads)", "session"),
             ("Always allow (safe reads)", "always"),
         ):
             button = QPushButton(label)

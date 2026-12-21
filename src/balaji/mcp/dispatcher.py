@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Lock
+from typing import Literal
 from uuid import uuid4
 
 from balaji import config, storage
@@ -17,7 +18,7 @@ from .catalog import BUILTINS
 from .sdk import available, inventory
 from .types import Caller, Mode, Outcome, Tool, ToolError, canonical, digest, validate_arguments
 
-Approval = Callable[[str, dict], bool | str]
+Approval = Callable[[str, dict], bool | Literal["once", "session", "always"]]
 _session_grants: set[tuple[str, str, str, str, str]] = set()
 _session_lock = Lock()
 

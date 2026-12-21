@@ -24,6 +24,18 @@ def test_linux_paths_keep_xdg_and_override_precedence(monkeypatch, tmp_path):
     assert adapter.paths.data_directory(str(override)) == override
 
 
+def test_linux_desktop_service_restarts_after_crashes_and_has_no_terminal(monkeypatch, tmp_path):
+    adapter = for_system("Linux")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+
+    entry = adapter.background.autostart(True).read_text()
+    service = adapter.background.desktop_service(True).read_text()
+
+    assert "Terminal=false" in entry
+    assert "Restart=on-failure" in service
+    assert "RestartSec=2" in service
+
+
 def test_config_uses_platform_paths_for_balaji_home(monkeypatch, tmp_path):
     override = tmp_path / "custom-home"
     monkeypatch.setenv("BALAJI_HOME", str(override))
@@ -194,6 +206,23 @@ def test_windows_task_scheduler_registration_is_user_limited(monkeypatch, tmp_pa
     assert calls[0][0][calls[0][0].index("/RL") + 1] == "LIMITED"
     assert "/RP" not in calls[0][0]
     assert calls[0][0][calls[0][0].index("/SC") + 1] == "ONLOGON"
+
+
+def test_desktop_supervisor_restarts_crashes_and_exits_cleanly():
+    from balaji.desktop_supervisor import supervise
+
+    codes = iter([1, 2, 0])
+    delays = []
+
+    class Child:
+        def wait(self):
+            return next(codes)
+
+    def spawn(_command, **_kwargs):
+        return Child()
+
+    assert supervise(["balaji", "desktop"], spawn=spawn, sleep=delays.append) == 0
+    assert delays == [1.0, 2.0]
 
 
 def test_platform_file_lock_excludes_a_competing_process(tmp_path):
