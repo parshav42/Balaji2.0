@@ -214,6 +214,30 @@ def enter_text(args: dict, cancel: Cancellation) -> Outcome:
     return Outcome("success", "Text entered into the selected Windows edit control.")
 
 
+def close_application(args: dict, cancel: Cancellation) -> Outcome:
+    cancel.check()
+    name = str(args.get("application", "")).strip()
+    observed = inspect({"windows_only": True}, cancel)
+    if not observed.ok:
+        return observed
+    elements = (observed.data or {}).get("elements", [])
+    windows = [element for element in elements if element["role"] == "Window"]
+    candidates = [
+        element
+        for element in windows
+        if not name
+        or name.casefold() in element["window"].casefold()
+        or element["window"].casefold() in name.casefold()
+    ]
+    if not candidates:
+        return Outcome("failure", f"I could not verify an open {name or 'window'}.")
+    target = candidates[0]
+    control = _target(target)
+    control.close()
+    cancel.check()
+    return Outcome("success", f"Closed window: {target['window'][:160]}.", {"name": target["window"]})
+
+
 def register() -> None:
     target = {"id": {"type": "string", "maxLength": 32}, "name": {"type": "string", "maxLength": 160}}
     text = scopedfs.TEXT
@@ -232,6 +256,7 @@ def register() -> None:
             False,
             "reversible",
         ),
+        ("close_application", close_application, {"application": text}, [], "desktop.control", False, "reversible"),
     )
     for name, handler, fields, required, permission, read, side_effect in entries:
         if name == "open_application":

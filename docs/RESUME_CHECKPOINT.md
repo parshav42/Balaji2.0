@@ -1,4 +1,18 @@
 # Phase 11 local checkpoint
+
+## December 21 application-close repair
+
+Implemented the reported application-closing defect as a deterministic desktop route.
+
+- Added `linux__close_application` and `windows__close_application` capabilities.
+- Added close intent variants for named applications, "it", "that", "this window", "the current window", and the most recently opened application.
+- Added AT-SPI close-action support and a Linux post-action window-state verification loop.
+- Added a Windows UI Automation close adapter.
+- Added a focused close-regression test that confirms model inference is bypassed.
+- Verified: 242 pytest tests passed and 2 opt-in tests skipped.
+- Verified: Ruff passed on all modified Python files.
+- Not verified: physical Calculator open/close cycles, unsaved-document prompts, Windows session execution, wake-word activation, eight-hour endurance, and public/package release gates.
+
 Branch balaji, HEAD b07549e. No push or publication. Recovered 91 tracked edits and existing untracked scripts, tests, reports and docs/regression-evidence. See resume-files.log in that directory for paths. Original audit retained.
 All seven other requested reports already generated. Last completed checks in docs/regression-evidence include pytest.log (174 passed, one opt-in skip), packaging, UI, voice and namespace-live-retry.json.
 Closed A01 A02 A05 A07 A08 A09 A13 A15 A17 A18 A22 A24 A32 A37.

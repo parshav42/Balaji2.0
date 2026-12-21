@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 
 from .inference_types import Cancellation
@@ -242,6 +243,54 @@ def route(
     website = re.fullmatch(r"open (https?://\S+)", question.strip(), re.IGNORECASE)
     if website:
         return invoke("browser__open", {"url": website[1]})
+    close_context = re.fullmatch(
+        r"(?:(?:hey )?balaji,? )?(?:please )?(?:(?:can|could|would|will) you )?"
+        r"(?:close|exit|quit) (?:the )?(?:application |app )?(?:i just opened|it|that|this)",
+        question.strip().rstrip("?! ."),
+        re.IGNORECASE,
+    )
+    if close_context:
+        recent = None
+        if os.name != "nt":
+            from .capabilities.linux import last_open_application
+
+            recent = last_open_application()
+        if recent:
+            return invoke(
+                ("windows__close_application" if os.name == "nt" else "linux__close_application"),
+                {"application": recent["id"]},
+            )
+        namespace = "windows" if os.name == "nt" else "linux"
+        return invoke(f"{namespace}__close_application", {})
+    close_window = re.fullmatch(
+        r"(?:(?:hey )?balaji,? )?(?:please )?(?:(?:can|could|would|will) you )?"
+        r"(?:close|exit) (?:this|the current) window",
+        question.strip().rstrip("?! ."),
+        re.IGNORECASE,
+    )
+    if close_window:
+        namespace = "windows" if os.name == "nt" else "linux"
+        return invoke(f"{namespace}__close_application", {})
+    close_app = re.fullmatch(
+        r"(?:(?:hey )?balaji,? )?(?:please )?(?:(?:can|could|would|will) you )?"
+        r"(?:close|exit|quit) (?:my |the )?(?:application |app )?(.+?)(?:,? please| for me)?",
+        question.strip().rstrip("?! ."),
+        re.IGNORECASE,
+    )
+    if close_app and not close_app[1].casefold().startswith(("this ", "that ", "it")):
+        namespace = "windows" if os.name == "nt" else "linux"
+        resolved = dispatcher.invoke(
+            f"{namespace}__list_applications",
+            {"resolve": close_app[1]} if os.name != "nt" else {"query": close_app[1]},
+            caller,
+            approval=approval,
+            cancel=cancel,
+            defer=defer,
+        )
+        if not resolved.ok or not resolved.data:
+            return resolved
+        application = resolved.data.get("id") if os.name != "nt" else close_app[1]
+        return invoke(f"{namespace}__close_application", {"application": application})
     launch = re.fullmatch(
         r"(?:(?:hey )?balaji,? )?(?:please )?(?:(?:can|could|would|will) you )?(?:please )?"
         r"(?:open|launch|start) (?:my |the )?(?:application |app )?(.+?)(?:,? please| for me)?",

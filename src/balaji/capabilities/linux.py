@@ -273,6 +273,82 @@ def verify_launch(args: dict, result: Outcome, cancel: Cancellation) -> bool | N
     return None
 
 
+def last_open_application() -> dict | None:
+    with storage.connection() as db:
+        row = db.execute(
+            "SELECT desktop_id, entry_hash FROM application_workflows "
+            "WHERE task='open' ORDER BY last_verified DESC LIMIT 1"
+        ).fetchone()
+    if not row:
+        return None
+    resolved = resolve_application(row["desktop_id"])
+    return resolved.data if resolved.ok else None
+
+
+def close_application(args: dict, cancel: Cancellation) -> Outcome:
+    application = str(args.get("application", "")).strip()
+    if not application:
+        return close_current_window({}, cancel)
+    resolved = resolve_application(application)
+    if not resolved.ok or not resolved.data:
+        return resolved
+    app = resolved.data
+    identity = app["id"].removesuffix(".desktop").casefold()
+    names = {identity, app["name"].casefold()}
+    try:
+        observed = inspect({"windows_only": True}, cancel)
+        if not observed.ok:
+            return observed
+        elements = (observed.data or {}).get("elements", [])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return Outcome("failure", "Desktop observation unavailable. Check AT-SPI and compositor support.")
+    candidates = [
+        element
+        for element in elements
+        if element.get("role") in {"frame", "window"}
+        and any(name in element.get("name", "").casefold() for name in names)
+    ]
+    if not candidates:
+        return Outcome("failure", f"I could not verify an open {app['name']} window.")
+    result = accessibility("close", {"id": candidates[0]["id"], "name": candidates[0]["name"]}, cancel)
+    if not result.ok:
+        return result
+    for delay in (0.1, 0.2, 0.4, 0.8):
+        cancel.check()
+        time.sleep(delay)
+        try:
+            remaining = bridge("windows", {}, cancel).get("windows", [])
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            remaining = None
+        if remaining is not None and not any(
+            identity in window.casefold() or app["name"].casefold() in window.casefold()
+            for window in remaining
+        ):
+            return Outcome("success", f"{app['name']} is closed.", {"application": app["id"], "name": app["name"]})
+    return Outcome("failure", f"{app['name']} did not close; it may have unsaved work.", {"application": app["id"]})
+
+
+def close_current_window(args: dict, cancel: Cancellation) -> Outcome:
+    try:
+        observed = inspect({"windows_only": True}, cancel)
+        if not observed.ok:
+            return observed
+        elements = (observed.data or {}).get("elements", [])
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return Outcome("failure", "Desktop observation unavailable. Check AT-SPI and compositor support.")
+    candidates = [element for element in elements if element.get("focused") and element.get("role") in {"frame", "window"}]
+    if not candidates:
+        candidates = [element for element in elements if element.get("role") in {"frame", "window"}]
+    if not candidates:
+        return Outcome("failure", "I could not identify a window to close.")
+    target = candidates[0]
+    result = accessibility("close", {"id": target["id"], "name": target["name"]}, cancel)
+    if not result.ok:
+        return result
+    time.sleep(0.2)
+    return Outcome("success", f"Closed window: {target['name'][:160]}.", {"name": target["name"]})
+
+
 def open_folder(args: dict, cancel: Cancellation) -> Outcome:
     root, parts = scopedfs.scoped(args["path"])
     path = root.joinpath(*parts)
@@ -431,6 +507,16 @@ def register() -> None:
             True,
             verify_launch,
             ("open application", "launch", "vs code"),
+        ),
+        (
+            "close_application",
+            close_application,
+            {"application": path},
+            [],
+            "desktop.control",
+            True,
+            lambda a, r, c: r.status == "success",
+            ("close application", "exit application", "close window"),
         ),
         ("open_folder", open_folder, {"path": path}, None, "desktop.control", True, None, ("open folder",)),
         ("open_file", open_file, {"path": path}, None, "desktop.control", True, None, ("open file",)),

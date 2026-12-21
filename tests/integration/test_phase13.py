@@ -5,6 +5,7 @@ import pytest
 from balaji import agent, config, hardware, intents, storage, voice
 from balaji.capabilities import linux, scopedfs
 from balaji.inference_types import Cancellation, InstalledModel
+from balaji.mcp.types import Outcome
 from balaji.resource_manager import plan_generation
 from balaji.voice_session import FRAME_SAMPLES, VoiceSession, VoiceState, capture
 
@@ -90,6 +91,36 @@ def test_brave_browser_spoken_alias(monkeypatch):
     outcome = intents.route("Open Brave browser.", approval=lambda *_: True)
     assert outcome is not None and outcome.ok
     assert calls == [["gio", "launch", "/test/brave.desktop"]]
+
+
+def test_close_calculator_routes_without_model(monkeypatch):
+    from balaji import inference
+
+    monkeypatch.setattr(inference, "chat", lambda *_a, **_k: pytest.fail("unexpected model inference"))
+    monkeypatch.setattr(
+        linux,
+        "applications",
+        lambda: [{"name": "Calculator", "id": "io.elementary.calculator.desktop", "path": "/test/calculator.desktop"}],
+    )
+    monkeypatch.setattr(
+        linux,
+        "inspect",
+        lambda *_args: Outcome(
+            "success",
+            "Calculator",
+            {"elements": [{"id": "calc-target", "name": "Calculator", "role": "frame", "focused": True}]},
+        ),
+    )
+    monkeypatch.setattr(
+        linux,
+        "accessibility",
+        lambda *_args: Outcome("success", "Accessibility action acknowledged.", {"accepted": True}),
+    )
+    monkeypatch.setattr(linux, "bridge", lambda operation, *_args: {"windows": []} if operation == "windows" else {})
+
+    outcome = intents.route("Close Calculator.", approval=lambda *_: True)
+    assert outcome is not None and outcome.ok
+    assert outcome.verification == "verified"
 
 
 def test_direct_voice_application_route_skips_model_planning(monkeypatch):

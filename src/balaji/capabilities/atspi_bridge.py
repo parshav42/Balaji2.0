@@ -80,6 +80,12 @@ def run(request: dict) -> dict:
         raise ValueError("accessible target changed or is sensitive")
     if operation == "focus":
         return {"accepted": bool(node.grab_focus())}
+    if operation == "close":
+        for index in range(min(node.get_n_actions(), 20)):
+            action = node.get_action_name(index).casefold()
+            if action in {"close", "close window", "quit", "exit"}:
+                return {"accepted": bool(node.do_action(index))}
+        raise ValueError("semantic close unavailable")
     if operation == "focused":
         return {
             "accepted": bool(
