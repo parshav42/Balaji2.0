@@ -2,6 +2,17 @@
 
 ```mermaid
 flowchart TD
+  Tray[Manual activation] --> Capture[Orb and bounded microphone capture]
+  Wake[Optional independently evaluated wake models] --> Capture
+  Capture --> STT[Local Whisper]
+  STT --> Agent
+  Agent --> Reply[Piper reply]
+  Reply --> Consent{Follow-up consent and active session?}
+  Consent -->|Yes| Capture
+  Consent -->|No or timeout| Idle[Hidden orb and idle]
+  Idle -. only when enabled .-> Wake
+  Capture --> OS[Linux or experimental Windows adapter]
+  OS --> Audio[Audio devices and desktop integration]
   CLI[CLI and terminal] --> Agent[Bounded agent]
   React[React dashboard] --> API[Loopback FastAPI]
   Web[Packaged dashboard and voice] --> API

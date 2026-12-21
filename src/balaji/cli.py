@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     sub.add_parser("chat", help="interactive terminal assistant")
     sub.add_parser("status", help="show local runtime and setup status")
+    sub.add_parser("test-report", help="Print an allowlisted JSON environment report without personal data")
     doctor = sub.add_parser("doctor", help="diagnose hardware and local dependencies")
     doctor.add_argument("--json", action="store_true", help="output a machine-readable report")
     sub.add_parser("config", help="show saved settings and data locations")
@@ -74,7 +75,13 @@ def _parser() -> argparse.ArgumentParser:
     voice_config = sub.add_parser("voice-config", help="Configure local speech and wake word")
     voice_config.add_argument("--language", choices=["en", "hi", "mr", "auto"])
     voice_config.add_argument("--app-hints", choices=["on", "off"], help="Hint common desktop names to English Whisper")
+    voice_config.add_argument("--continuous", choices=["on", "off"], help="Consent to follow-up microphone capture")
+    voice_config.add_argument("--timeout", type=int, help="Follow-up inactivity timeout in seconds (5–300)")
     voice_config.add_argument("--wake-model")
+    voice_config.add_argument(
+        "--wake-map", nargs=2, action="append", metavar=("PHRASE", "PATH"),
+        help="Replace all wake models and disable standby. Repeat for each validated phrase.",
+    )
     voice_config.add_argument("--whisper-model")
     voice_config.add_argument("--wake", choices=["on", "off"])
     voice_config.add_argument("--phrase", choices=["Hey Balaji", "Balaji", "Suno"])
@@ -274,6 +281,31 @@ def _models(args: argparse.Namespace, settings: config.Settings) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "test-report":
+        from importlib.util import find_spec
+
+        report: dict[str, object] = {
+            "version": __version__,
+            "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+            "platform": sys.platform if sys.platform in {"linux", "win32"} else "other",
+            "modules_present": {
+                name: find_spec(name) is not None
+                for name in ("PySide6", "piper", "pywhispercpp", "sounddevice", "pywinauto")
+            },
+        }
+        try:
+            profile = config.load_settings()
+        except ValueError:
+            report["settings"] = "unreadable"
+        else:
+            report.update(
+                continuous=profile.continuous_listening_consent,
+                timeout=profile.conversation_timeout,
+                wake_enabled=profile.wake_enabled,
+                wake_configured=bool(profile.wake_models or profile.wake_model),
+            )
+        print(json.dumps(report, indent=2))
+        return 0
     try:
         settings = config.load_settings()
         config.apply_settings(settings)
@@ -459,6 +491,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "voice-config":
             updates = {
+                "continuous_listening_consent": args.continuous == "on" if args.continuous else None,
+                "conversation_timeout": args.timeout,
                 "voice_language": args.language,
                 "voice_app_hints": args.app_hints == "on" if args.app_hints is not None else None,
                 "whisper_model": args.whisper_model,
@@ -471,6 +505,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "wake_enabled": args.wake == "on" if args.wake is not None else None,
                 "voice_barge_in": args.barge_in_headset == "on" if args.barge_in_headset is not None else None,
             }
+            if args.wake_map:
+                if args.wake == "on" or args.wake_model is not None or args.phrase:
+                    raise ValueError("Configure the wake map separately from legacy options or enabling wake.")
+                from pathlib import Path
+
+                paths = {phrase: str(Path(path).expanduser().resolve(strict=True)) for phrase, path in args.wake_map}
+                if len(paths) != len(args.wake_map) or any(
+                    not Path(path).is_file() or Path(path).suffix not in {".npz", ".onnx"} for path in paths.values()
+                ):
+                    raise ValueError("Use distinct phrases and existing .npz or .onnx files.")
+                updates.update(wake_models=paths, wake_model="", wake_enabled=False, voice_barge_in=False)
             config.save_settings(
                 config.Settings.model_validate(
                     settings.model_dump() | {k: v for k, v in updates.items() if v is not None}

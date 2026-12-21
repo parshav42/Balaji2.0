@@ -4,8 +4,9 @@
 
 **Intelligence without the cloud.**
 
-[![PyPI](https://img.shields.io/pypi/v/balaji-ai?label=PyPI&color=F28C18)](https://pypi.org/project/balaji-ai/)
-[![Python](https://img.shields.io/pypi/pyversions/balaji-ai?color=F28C18)](https://pypi.org/project/balaji-ai/)
+[![TestPyPI](https://img.shields.io/badge/TestPyPI-0.1.0a4_preview-F28C18)](https://test.pypi.org/project/balaji-ai/)
+![Python](https://img.shields.io/badge/Python-3.11_|_3.12-F28C18)
+![Windows](https://img.shields.io/badge/Windows-experimental-555555)
 [![Linux](https://img.shields.io/badge/platform-Linux-F28C18)](https://github.com/parshav42/Balaji2.0)
 [![Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-white)](https://github.com/parshav42/Balaji2.0/blob/main/LICENSE)
 [![Alpha](https://img.shields.io/badge/release-alpha-F28C18)](https://github.com/parshav42/Balaji2.0/releases)
@@ -14,9 +15,8 @@
 
 ![BALAJI AI — Intelligence without the cloud](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-banner.png)
 
-> **Experimental Linux alpha.** BALAJI AI is a local-first desktop and chat assistant. It can make mistakes; review every proposed action. No public PyPI release has been made yet.
->
-> A Windows adapter is under development. Windows 10/11, physical audio, local inference, and desktop behavior have not been runtime-verified and are not advertised as supported.
+> **Experimental alpha 4 · Linux and Windows preview**
+> Activate once, ask a question and keep talking while the orb listens. Follow-up listening requires consent. Wake detection ships off. Windows hardware acceptance and reliable live speech recognition remain open.
 
 ## Meet BALAJI
 
@@ -28,7 +28,7 @@ Use local models and native tools from a terminal, web dashboard, or a small voi
 - Keep tasks, notes, reminders, approvals, and conversations in a local SQLite database.
 - Search explicitly approved TXT, Markdown, and PDF documents. Keyword search works without embeddings; optional embeddings use local Ollama.
 - Use Linux push-to-talk voice with local Whisper transcription and Piper speech. Raw microphone recordings are not retained by default.
-- Request scoped desktop, filesystem, document, and browser tools. Review application launch proposals and approve actions before they run.
+- Request scoped desktop, filesystem, document, and browser tools. Exact installed apps can launch without a prompt. Confirm sensitive operations individually.
 - Create text documents, spreadsheets, or simple presentations; merge PDFs (annotations and forms are not preserved).
 - Connect optional MCP servers only after explicit registration and approval. Remote HTTPS connections require online mode.
 
@@ -50,7 +50,24 @@ Requests pass from the CLI, desktop orb, or local dashboard through a bounded ag
 
 ![Static BALAJI AI local-first architecture diagram](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-architecture.png)
 
-The following diagram shows the adapter target, not a Windows compatibility claim. Windows acceptance is still pending.
+**Inside a voice session**
+
+```text
+Tray / shortcut / optional validated wake model
+                    │
+                    ▼
+            Orb + local capture ◄──── consented follow-up
+                    │                         ▲
+                 Whisper                      │
+                    ▼                         │
+             Agent → scoped tools → reply → Piper
+                        │                     │
+             SQLite permissions       timeout / dismissal
+                                              ▼
+                                            idle
+```
+
+Linux and experimental Windows adapters provide the platform services below.
 
 ![Static BALAJI AI cross-platform adapter architecture](https://raw.githubusercontent.com/parshav42/Balaji2.0/balaji/docs/assets/balaji-cross-platform-architecture.png)
 
@@ -58,27 +75,34 @@ The database and settings remain on your device. SQLite data is plaintext, so pr
 
 ## Install
 
-The project is in alpha and is **not yet published on PyPI**. After an approved release, install it in a virtual environment:
+Use a fresh directory. After approval download the exact TestPyPI wheel below. For a local preview, put the supplied wheel here and skip the download line. Verify the SHA-256 against the release checksums before installing.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --pre balaji-ai==0.1.0a3
-balaji setup
+python -m pip --isolated download --index-url https://test.pypi.org/simple/ --no-deps --only-binary=:all: balaji-ai==0.1.0a4
+sha256sum balaji_ai-0.1.0a4-py3-none-any.whl
+python -m pip --isolated install --index-url https://pypi.org/simple/ ./balaji_ai-0.1.0a4-py3-none-any.whl
+python -m pip check
+balaji setup --desktop
 balaji doctor
+balaji voice-config --continuous on --timeout 30 --wake off
+balaji permissions set builtin__list_tasks always
 balaji start
 balaji activate
 ```
 
-For externally managed Linux Python installations, `pipx install --pre balaji-ai==0.1.0a3` is an alternative. The PyPI install command will work after publication approval; no upload or release is implied by this README.
+Ask “What time is it?” Wait for the reply, then say “List my tasks.” Say “Go to sleep” to end the session. “Stop listening” pauses capture. Disable follow-ups with `balaji voice-config --continuous off` while stopped.
+
+The explicit grant above remembers one local read. Review grants with `balaji permissions list`. Use `balaji permissions revoke builtin__list_tasks` to deny it or `balaji permissions set builtin__list_tasks ask` to prompt. The source distribution includes Linux setup, the Windows PowerShell checklist and wake evaluation in `docs/INSTALL.md`, `docs/WINDOWS_TEST.md` and `docs/WAKE_WORD_EVALUATION.md`.
 
 ### Hardware and downloads
 
-- 64-bit Linux and Python 3.11 or newer are required. Python 3.11 and 3.12 are the tested/classified versions; compatibility on newer versions depends on upstream wheels.
+- Use 64-bit Linux or an experimental Windows x64 test account with Python 3.11 or newer. Python 3.11 and 3.12 are the tested/classified versions; compatibility on newer versions depends on upstream wheels.
 - A GPU is optional. The reference setup is x86-64 with 4 GB RAM; under memory pressure, model inference or browser work may be declined.
 - Allow about 10 GB of free disk for installation and a fresh setup, including temporary extraction. Browser engines need additional space.
 - The package installs Python dependencies. Models and the Ollama runtime are separate, downloaded only during guided setup after review and approval. A small reference setup provisions Qwen3 0.6B, Whisper tiny.en, and Piper LJSpeech medium. Download sizes vary by architecture and availability.
-- The desktop orb requires a graphical Linux session with X11 or XWayland and Qt system libraries. Voice additionally requires audio utilities, FFmpeg, a microphone, and working audio output.
+- On Linux the desktop orb requires a graphical session with X11 or XWayland and Qt system libraries. Voice additionally requires audio utilities, FFmpeg, a microphone, and working audio output.
 
 Setup prints proposed system-package commands for review; normal operation runs as your user. Review [third-party licenses](https://github.com/parshav42/Balaji2.0/blob/main/docs/third-party-licenses.md) before approving downloads. No cloud account, API key, or subscription is required for local inference.
 
@@ -96,6 +120,7 @@ Read the [security policy](https://github.com/parshav42/Balaji2.0/blob/main/SECU
 
 | Command | Purpose |
 | --- | --- |
+| `balaji test-report > balaji-report.json` | Save a limited environment summary without paths, device names or transcripts |
 | `balaji --help` | List implemented commands |
 | `balaji setup` | Review hardware, dependencies, and local model provisioning |
 | `balaji doctor` / `balaji doctor --json` | Diagnose the environment |
@@ -116,6 +141,9 @@ Read the [security policy](https://github.com/parshav42/Balaji2.0/blob/main/SECU
 Use `balaji voice` for manual push-to-talk after speech setup. Wake-word activation is off by default and no wake model ships with this alpha.
 
 ## Known limitations
+
+- The Linux replay recognized two synthesized commands and dismissal. Live microphone capture did not establish two correct answers. Qt reported an exposed XWayland orb between turns. Human visibility and audible output remain unconfirmed.
+- No representative held-out results exist for Hey Balaji, Balaji or Suno. Keep all disabled. Echo rejection and eight-hour standby are unverified.
 
 - English speech recognition is inconsistent, especially for short application names. Retry or use text chat, and deny incorrect proposals.
 - Wake-word activation is disabled by default. Physical microphone and speaker performance depends on the host.

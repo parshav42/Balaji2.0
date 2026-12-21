@@ -17,3 +17,5 @@ recursive-include llm *.py
 prune frontend/node_modules
 prune frontend/dist
 global-exclude *.pyc *.sqlite3 *.sqlite3-wal *.sqlite3-shm *.log *.wav *.mp3 *.onnx *.bin *.db *.pem *.key
+include docs/INSTALL.md docs/WINDOWS_TEST.md docs/ALWAYS_ON_ARCHITECTURE.md
+include docs/PERMISSION_POLICY.md docs/WAKE_WORD_EVALUATION.md

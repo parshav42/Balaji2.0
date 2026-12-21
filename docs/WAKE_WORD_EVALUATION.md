@@ -16,11 +16,28 @@ Use the existing local linear classifier workflow once per phrase:
 python scripts/train_wakeword.py hey-balaji-training.csv hey-balaji.npz
 python scripts/evaluate_wakeword.py hey-balaji.npz hey-balaji-heldout.csv --phrase "Hey Balaji" --threshold 0.6
 
+python scripts/train_wakeword.py balaji-training.csv balaji.npz
+python scripts/evaluate_wakeword.py balaji.npz balaji-heldout.csv --phrase "Balaji" --threshold 0.6
+
 python scripts/train_wakeword.py suno-training.csv suno.npz
 python scripts/evaluate_wakeword.py suno.npz suno-heldout.csv --phrase "Suno" --threshold 0.6
 ```
 
-Each CSV has `path,label` columns (`positive` or `negative`) with paths relative to that CSV. The evaluator reports false-activation negative clips and missed positive clips, plus each rate and the phrase name. Evaluate **Balaji** the same way. Also measure long continuous negative recordings and record false activations per hour; clip-level rates alone are not sufficient for enabling standby.
+Each CSV has `path,label` columns (`positive` or `negative`) with paths relative to that CSV. The evaluator reports false-activation negative clips and missed positive clips, plus each rate and the phrase name. Also measure long continuous negative recordings and record false activations per hour; clip-level rates alone are not sufficient for enabling standby.
+
+## Configure the evaluated subset
+
+Run the scripts above from the extracted source archive with the installed environment active. Use 16 kHz mono PCM16 WAV clips. Supply at least two positives and two negatives per training file. The evaluator examines up to 600 seconds per clip. Include the other wake phrases as hard negatives. The NPZ path uses the base install. ONNX needs openWakeWord and its supporting assets, and the wake extra only requests it on Python 3.11 here.
+
+Stop any active desktop instance first. Leave wake off during evaluation. Only after all three pass your held-out and long background tests, use the following command. Omit each failing or untested pair. The map replaces all previous models, clears the legacy path and disables wake and headset interruption.
+
+```bash
+balaji voice-config --wake off --barge-in-headset off
+balaji voice-config --wake-map "Hey Balaji" hey-balaji.npz --wake-map "Balaji" balaji.npz --wake-map "Suno" suno.npz
+balaji test-report
+```
+
+File checks do not measure accuracy. Test the combined set for cross-triggers. Record per-phrase sample counts, misses, false positive clips and false activations per hour. Only after manual validation of every configured phrase and microphone consent, run `balaji voice-config --wake on` then `balaji start`. To disable, run `balaji stop` then `balaji voice-config --wake off --barge-in-headset off`. No accuracy threshold has been approved for this release.
 
 ## Results for this checkout
 

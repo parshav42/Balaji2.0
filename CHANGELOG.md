@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0a4 · Experimental conversation preview
+
+- Added consented follow-up listening, inactivity timeout, voice dismissal and separate pause controls.
+- Added per-phrase wake configuration, disarmed on replacement. No wake model ships enabled.
+- Remember safe local reads, revoke grants and launch exact installed applications without repeated prompts.
+- Added Windows supervisor support, cross-platform tester instructions and an allowlisted JSON test report.
+- Linux live recognition remains inconclusive. Windows runtime and wake reliability require device testing.
+
 ## v0.1.0-alpha.3 · Cross-platform adapter preview
 
 - Added OS-specific platform services and initial Windows audio, desktop, shortcut, IPC, and user-task adapters.
