@@ -9,18 +9,37 @@ from balaji.model_registry import catalog, fits_now, recommend
 
 
 def machine(total=4, available=2):
-    return hardware.Hardware("Linux", "Linux", "x86_64", "3.12", 4, 2, ("avx2",),
-                             total * hardware.GIB, available * hardware.GIB,
-                             50 * hardware.GIB, 50 * hardware.GIB, (), None, None, None, None, False)
+    return hardware.Hardware(
+        "Linux",
+        "Linux",
+        "x86_64",
+        "3.12",
+        4,
+        2,
+        ("avx2",),
+        total * hardware.GIB,
+        available * hardware.GIB,
+        50 * hardware.GIB,
+        50 * hardware.GIB,
+        (),
+        None,
+        None,
+        None,
+        None,
+        False,
+    )
 
 
-@pytest.mark.parametrize(("total", "available", "expected"), [
-    (4, 2, "qwen3:0.6b"),
-    (8, 4, "qwen3:1.7b"),
-    (16, 10, "qwen3:8b"),
-    (32, 20, "qwen3:14b"),
-    (64, 40, "qwen3:32b"),
-])
+@pytest.mark.parametrize(
+    ("total", "available", "expected"),
+    [
+        (4, 2, "qwen3:0.6b"),
+        (8, 4, "qwen3:1.7b"),
+        (16, 10, "qwen3:8b"),
+        (32, 20, "qwen3:14b"),
+        (64, 40, "qwen3:32b"),
+    ],
+)
 def test_model_adapts_to_memory(total, available, expected):
     spec, fits = recommend(machine(total, available))
     assert spec.name == expected
@@ -35,7 +54,9 @@ def test_busy_machine_and_disk_limit():
     spec, fits = recommend(constrained, {"qwen3:1.7b"})
     assert spec.name == "qwen3:1.7b"
     assert fits
-    assert fits_now(spec, replace(machine(8, 0.4), gpus=(hardware.GPU("GPU", "CUDA", 4 * hardware.GIB, 3 * hardware.GIB),)))
+    assert fits_now(
+        spec, replace(machine(8, 0.4), gpus=(hardware.GPU("GPU", "CUDA", 4 * hardware.GIB, 3 * hardware.GIB),))
+    )
 
 
 def test_real_hardware_report_is_bounded_and_valid():
@@ -67,7 +88,11 @@ def test_guided_offline_setup_persists_and_restarts(monkeypatch):
     spec = catalog().models[0]
     monkeypatch.setattr(hardware, "detect", machine)
     monkeypatch.setattr(runtime, "is_running", lambda: True)
-    monkeypatch.setattr(runtime, "installed_models", lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)])
+    monkeypatch.setattr(
+        runtime,
+        "installed_models",
+        lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)],
+    )
 
     @contextmanager
     def running(_settings):

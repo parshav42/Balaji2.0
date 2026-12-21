@@ -1,4 +1,5 @@
 """Small protocol-independent types for trusted tool dispatch."""
+
 from __future__ import annotations
 
 import hashlib
@@ -75,13 +76,26 @@ class Tool:
         return self.network or not self.read or self.risk in {"HIGH", "CRITICAL"} or self.side_effect != "read"
 
     def metadata(self) -> dict:
-        return {"id": self.id, "name": self.display_name, "title": self.title or self.name.replace("_", " "),
-                "server": self.server, "description": self.description,
-                "version": self.version, "input_schema": self.schema, "output_schema": self.output_schema,
-                "permissions": list(self.required_permissions), "timeout": self.timeout, "memory_bytes": self.memory_bytes,
-                "network": self.network, "risk": self.risk, "side_effect": self.side_effect,
-                "cancellable": self.cancellable, "platforms": list(self.platforms), "capabilities": list(self.capabilities),
-                "provider": self.provider}
+        return {
+            "id": self.id,
+            "name": self.display_name,
+            "title": self.title or self.name.replace("_", " "),
+            "server": self.server,
+            "description": self.description,
+            "version": self.version,
+            "input_schema": self.schema,
+            "output_schema": self.output_schema,
+            "permissions": list(self.required_permissions),
+            "timeout": self.timeout,
+            "memory_bytes": self.memory_bytes,
+            "network": self.network,
+            "risk": self.risk,
+            "side_effect": self.side_effect,
+            "cancellable": self.cancellable,
+            "platforms": list(self.platforms),
+            "capabilities": list(self.capabilities),
+            "provider": self.provider,
+        }
 
     @property
     def id(self) -> str:
@@ -96,6 +110,7 @@ class Tool:
         if self.server == "builtin" and self.name == "search_documents":
             schema = {**schema, "properties": {k: v for k, v in schema["properties"].items() if k != "query_embedding"}}
         if self.server != "builtin" and self.handler is None:
+
             def strip_annotations(value):
                 if isinstance(value, dict):
                     for key in tuple(value):
@@ -109,9 +124,12 @@ class Tool:
                 elif isinstance(value, list):
                     for item in value:
                         strip_annotations(item)
+
             strip_annotations(schema)
-        return {"type": "function", "function": {"name": self.id, "description": self.description,
-                                                   "parameters": schema}}
+        return {
+            "type": "function",
+            "function": {"name": self.id, "description": self.description, "parameters": schema},
+        }
 
 
 def canonical(value: object) -> str:
@@ -157,6 +175,7 @@ def validate_schema(schema: dict) -> None:
         elif isinstance(value, list):
             for item in value:
                 walk(item, depth + 1)
+
     walk(schema)
     # Only explicitly declared fields can be sent. External schemas which allow arbitrary
     # properties still have the client-side unknown-property check below.

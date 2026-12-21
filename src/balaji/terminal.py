@@ -1,4 +1,5 @@
 """Interactive local chat with streaming, cancellation and confirmed tool actions."""
+
 from __future__ import annotations
 
 from contextlib import closing
@@ -81,16 +82,30 @@ def main() -> None:
             continue
         if question.lower() == "/help":
             print("Ask questions or use local commands. Press Ctrl+C during generation to stop.")
-            print("Local commands: /time, /tasks, /task DESCRIPTION, /memory [KEYWORD], /remember FACT, /search QUERY, /status, /reset, /exit")
+            print(
+                "Local commands: /time, /tasks, /task DESCRIPTION, /memory [KEYWORD], /remember FACT, /search QUERY, /status, /reset, /exit"
+            )
             continue
         command, _, argument = question.partition(" ")
         try:
             if command in {"/task", "/remember"}:
-                name, args = ("create_task", {"description": argument}) if command == "/task" else ("remember_fact", {"fact": argument})
+                name, args = (
+                    ("create_task", {"description": argument})
+                    if command == "/task"
+                    else ("remember_fact", {"fact": argument})
+                )
                 outcome = dispatcher.invoke(name, args, state.local_caller("terminal"), approval=approve_in_terminal)
                 print(outcome.text)
                 continue
-            if question.startswith("/") and (direct := intents.route(question, caller=state.local_caller("terminal"), approval=approve_in_terminal)) is not None:
+            if (
+                question.startswith("/")
+                and (
+                    direct := intents.route(
+                        question, caller=state.local_caller("terminal"), approval=approve_in_terminal
+                    )
+                )
+                is not None
+            ):
                 print(direct.text)
                 continue
             stream_answer(question)

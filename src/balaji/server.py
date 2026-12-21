@@ -1,4 +1,5 @@
 """Local-only FastAPI service + BALAJI browser dashboard."""
+
 from __future__ import annotations
 
 import json
@@ -8,9 +9,11 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from anyio import CancelScope, create_task_group, to_thread
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from balaji import __version__, agent, api_auth, config, inference, rag, storage
@@ -43,9 +46,11 @@ async def lifespan(app: FastAPI):
         browser.close()
         mcp_client.close_all()
 
+
 app = FastAPI(title="BALAJI Local Agent API", version=__version__, lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 app.include_router(voice_router)
+
 
 @app.middleware("http")
 async def reject_cross_origin_writes(request: Request, call_next):
@@ -55,16 +60,21 @@ async def reject_cross_origin_writes(request: Request, call_next):
         try:
             source = urlsplit(origin)
             target = urlsplit(str(request.url))
-            same_origin = (source.scheme == target.scheme == "http"
-                           and source.hostname == target.hostname
-                           and source.hostname in {"127.0.0.1", "localhost"}
-                           and (source.port or 80) == (target.port or 80))
+            same_origin = (
+                source.scheme == target.scheme == "http"
+                and source.hostname == target.hostname
+                and source.hostname in {"127.0.0.1", "localhost"}
+                and (source.port or 80) == (target.port or 80)
+            )
         except ValueError:
             same_origin = False
         if not same_origin:
             return JSONResponse(status_code=403, content={"detail": "Cross-origin writes are blocked"})
-    if (request.url.path.startswith("/api/") and request.url.path not in {"/api/auth", "/api/auth/status"}
-            and not api_auth.authorized(request.headers.get("authorization"), request.cookies.get(api_auth.COOKIE))):
+    if (
+        request.url.path.startswith("/api/")
+        and request.url.path not in {"/api/auth", "/api/auth/status"}
+        and not api_auth.authorized(request.headers.get("authorization"), request.cookies.get(api_auth.COOKIE))
+    ):
         return JSONResponse(status_code=401, content={"detail": "Local operator authentication required"})
     if request.url.path == "/" or request.url.path.startswith("/api/"):
         authority, cookie = state.browser_caller(request.cookies.get("balaji_caller"))
@@ -72,11 +82,15 @@ async def reject_cross_origin_writes(request: Request, call_next):
         response = await call_next(request)
         response.headers["X-Frame-Options"] = "DENY"
         if cookie:
-            response.set_cookie("balaji_caller", cookie, httponly=True, samesite="strict",
-                                max_age=state.CALLER_SECONDS, path="/")
+            response.set_cookie(
+                "balaji_caller", cookie, httponly=True, samesite="strict", max_age=state.CALLER_SECONDS, path="/"
+            )
         return response
     return await call_next(request)
+
+
 WEB_ROOT = Path(__file__).parent / "web"
+
 
 class LoginIn(BaseModel):
     token: str = Field(min_length=1, max_length=128)
@@ -84,7 +98,9 @@ class LoginIn(BaseModel):
 
 @app.get("/api/auth/status")
 def auth_status(request: Request):
-    return {"authenticated": api_auth.authorized(request.headers.get("authorization"), request.cookies.get(api_auth.COOKIE))}
+    return {
+        "authenticated": api_auth.authorized(request.headers.get("authorization"), request.cookies.get(api_auth.COOKIE))
+    }
 
 
 @app.post("/api/auth")
@@ -110,6 +126,7 @@ class LegacyMessage(BaseModel):
 class LegacyChatIn(BaseModel):
     messages: list[LegacyMessage] = Field(min_length=1, max_length=100)
 
+
 class ApprovalIn(BaseModel):
     approved: bool
     session_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
@@ -125,8 +142,7 @@ async def watch_disconnect(receive, cancel: Cancellation) -> None:
 def failure_status(exc: Exception) -> int:
     if not isinstance(exc, InferenceError):
         return 400
-    return {"timeout": 504, "invalid_response": 502, "context_overflow": 400,
-            "cancelled": 499}.get(exc.code, 503)
+    return {"timeout": 504, "invalid_response": 502, "context_overflow": 400, "cancelled": 499}.get(exc.code, 503)
 
 
 class ChatStreamResponse(StreamingResponse):
@@ -138,6 +154,7 @@ class ChatStreamResponse(StreamingResponse):
 
     async def __call__(self, scope, receive, send):
         async with create_task_group() as group:
+
             async def disconnect():
                 await watch_disconnect(receive, self.cancel)
                 group.cancel_scope.cancel()
@@ -160,13 +177,25 @@ class ChatStreamResponse(StreamingResponse):
 def index():
     return (WEB_ROOT / "index.html").read_text(encoding="utf-8")
 
+
 @app.get("/dashboard.js", include_in_schema=False)
 def dashboard_script():
     return FileResponse(WEB_ROOT / "dashboard.js", media_type="text/javascript")
 
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "balaji"} if api_auth.required() else {"status": "ok", "service": "balaji", "model": config.MODEL, "embeddings": config.EMBED_MODEL or "keyword-only"}
+    return (
+        {"status": "ok", "service": "balaji"}
+        if api_auth.required()
+        else {
+            "status": "ok",
+            "service": "balaji",
+            "model": config.MODEL,
+            "embeddings": config.EMBED_MODEL or "keyword-only",
+        }
+    )
+
 
 @app.get("/api/status")
 def api_status():
@@ -188,7 +217,11 @@ async def chat(inp: ChatIn | LegacyChatIn, request: Request):
         if isinstance(inp, LegacyChatIn):
             from .legacy_chat import chat_completion
 
-            return {"reply": chat_completion([message.model_dump() for message in inp.messages], cancel=cancel, caller=caller)}
+            return {
+                "reply": chat_completion(
+                    [message.model_dump() for message in inp.messages], cancel=cancel, caller=caller
+                )
+            }
         return agent.ask(inp.message, inp.session_id, cancel=cancel, caller=caller)
 
     async with create_task_group() as group:
@@ -196,8 +229,10 @@ async def chat(inp: ChatIn | LegacyChatIn, request: Request):
         try:
             result = await to_thread.run_sync(answer)
         except (InferenceError, ValueError) as exc:
-            result = JSONResponse(status_code=failure_status(exc), content={
-                "detail": str(exc), "code": getattr(exc, "code", "invalid_request")})
+            result = JSONResponse(
+                status_code=failure_status(exc),
+                content={"detail": str(exc), "code": getattr(exc, "code", "invalid_request")},
+            )
         finally:
             group.cancel_scope.cancel()
     return result
@@ -206,7 +241,9 @@ async def chat(inp: ChatIn | LegacyChatIn, request: Request):
 @app.post("/api/chat/stream")
 def chat_stream(inp: ChatIn, request: Request = None):  # type: ignore[assignment]  # FastAPI injects Request; Python tests call directly.
     cancel = Cancellation()
-    caller = Caller(request.state.authority, inp.session_id) if request is not None else state.local_caller(inp.session_id)
+    caller = (
+        Caller(request.state.authority, inp.session_id) if request is not None else state.local_caller(inp.session_id)
+    )
 
     async def events():
         stream = agent.ask_stream(inp.message, inp.session_id, cancel=cancel, caller=caller)
@@ -217,20 +254,30 @@ def chat_stream(inp: ChatIn, request: Request = None):  # type: ignore[assignmen
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except (InferenceError, ValueError) as exc:
             if not cancel.cancelled:
-                error = {"type": "error", "status": str(failure_status(exc)), "detail": str(exc),
-                         "code": getattr(exc, "code", "invalid_request")}
+                error = {
+                    "type": "error",
+                    "status": str(failure_status(exc)),
+                    "detail": str(exc),
+                    "code": getattr(exc, "code", "invalid_request"),
+                }
                 yield f"data: {json.dumps(error, ensure_ascii=False)}\n\n"
         finally:
             cancel.cancel()
             with CancelScope(shield=True):
                 await to_thread.run_sync(stream.close)
 
-    return ChatStreamResponse(events(), cancel=cancel, media_type="text/event-stream",
-                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return ChatStreamResponse(
+        events(),
+        cancel=cancel,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
 
 def _read_tool(name: str, arguments: dict, key: str, request: Request):
-    outcome = dispatcher.invoke(name, arguments, Caller(request.state.authority, "dashboard"),
-                                automatic=True, defer=False)
+    outcome = dispatcher.invoke(
+        name, arguments, Caller(request.state.authority, "dashboard"), automatic=True, defer=False
+    )
     if not outcome.ok:
         raise HTTPException(status_code=403 if outcome.status == "denied" else 503, detail=outcome.text)
     return (outcome.data or {}).get(key, [])
@@ -268,7 +315,9 @@ async def approve(token: str, body: ApprovalIn, request: Request):
     async with create_task_group() as group:
         group.start_soon(watch_disconnect, request.receive, cancel)
         try:
-            result = await to_thread.run_sync(lambda: agent.decide_approval(token, body.approved, caller=caller, cancel=cancel))
+            result = await to_thread.run_sync(
+                lambda: agent.decide_approval(token, body.approved, caller=caller, cancel=cancel)
+            )
         finally:
             group.cancel_scope.cancel()
     if result is None:
@@ -280,14 +329,68 @@ async def approve(token: str, body: ApprovalIn, request: Request):
 def documents(request: Request):
     return _read_tool("list_documents", {}, "documents", request)
 
+
+class DocumentUploadTooLarge(MultiPartException):
+    pass
+
+
+async def bounded_document_upload(request: Request):
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > config.MAX_FILE_BYTES + 16384:
+            raise DocumentUploadTooLarge("Document exceeds the 5 MiB upload limit.")
+        yield chunk
+
+
 @app.post("/api/documents/upload")
-async def upload(file: UploadFile = File(...)):  # noqa: B008 - FastAPI multipart dependency
-    name = file.filename or ""
-    if Path(name).suffix.lower() not in rag.FORMATS:
-        raise HTTPException(status_code=400, detail="Only .txt, .md or .pdf files")
-    contents = await file.read(config.MAX_FILE_BYTES + 1)
+async def upload(request: Request):
+    if request.headers.get("content-type", "").partition(";")[0].lower() != "multipart/form-data":
+        raise HTTPException(415, "Send one document in the multipart file field.")
     try:
-        return rag.ingest_bytes(name, contents)
+        form = await MultiPartParser(
+            request.headers, bounded_document_upload(request), max_files=1, max_fields=0
+        ).parse()
+    except DocumentUploadTooLarge as exc:
+        raise HTTPException(413, str(exc)) from exc
+    except MultiPartException as exc:
+        raise HTTPException(400, "Send one document in the file field.") from exc
+    try:
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise HTTPException(400, "A document file is required.")
+        name = file.filename or ""
+        if Path(name).suffix.lower() not in rag.FORMATS:
+            raise HTTPException(400, "Unsupported document format.")
+        contents = await file.read(config.MAX_FILE_BYTES + 1)
+        if len(contents) > config.MAX_FILE_BYTES:
+            raise HTTPException(413, "Document exceeds the 5 MiB upload limit.")
+    finally:
+        await form.close()
+    try:
+        from balaji.capabilities.documents import selected_upload
+
+        cancel = Cancellation()
+        caller = Caller(request.state.authority, "document-upload")
+        with selected_upload(name, contents) as arguments:
+            async with create_task_group() as group:
+                group.start_soon(watch_disconnect, request.receive, cancel)
+                try:
+                    result = await to_thread.run_sync(
+                        lambda: dispatcher.invoke(
+                            "documents__ingest_upload",
+                            arguments,
+                            caller,
+                            approval=lambda _name, _args: True,
+                            cancel=cancel,
+                            defer=False,
+                        )
+                    )
+                finally:
+                    group.cancel_scope.cancel()
+        if not result.ok:
+            raise HTTPException(status_code=403 if result.status == "denied" else 400, detail=result.text)
+        return result.data
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -335,7 +438,9 @@ async def invoke_tool(tool_id: str, body: ToolInvocation, request: Request):
     async with create_task_group() as group:
         group.start_soon(watch_disconnect, request.receive, cancel)
         try:
-            outcome = await to_thread.run_sync(lambda: dispatcher.invoke(tool_id, body.arguments, caller, cancel=cancel))
+            outcome = await to_thread.run_sync(
+                lambda: dispatcher.invoke(tool_id, body.arguments, caller, cancel=cancel)
+            )
             if outcome.pending:
                 state.save_pending(caller, outcome.pending)
         finally:
@@ -412,8 +517,11 @@ def cancel_tool(execution_id: str, request: Request):
     caller = Caller(request.state.authority, value["session_id"])
     if value["state"] == "awaiting_approval":
         with storage.connection() as db:
-            row = db.execute("SELECT b.id FROM mcp_approval_bindings b JOIN approvals a ON b.id=a.id "
-                             "WHERE b.execution_id=? AND b.caller=? AND a.status='pending'", (execution_id, caller.authority)).fetchone()
+            row = db.execute(
+                "SELECT b.id FROM mcp_approval_bindings b JOIN approvals a ON b.id=a.id "
+                "WHERE b.execution_id=? AND b.caller=? AND a.status='pending'",
+                (execution_id, caller.authority),
+            ).fetchone()
         if row:
             stop = Cancellation()
             stop.cancel()

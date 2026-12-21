@@ -1,4 +1,5 @@
 """Interactive first-run setup that preserves progress and requires download approval."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -24,14 +25,26 @@ def show_hardware(report: hardware.Hardware, output: Callable[[str], None] = pri
     acceleration = ", ".join(flag for flag in report.cpu_flags if flag in relevant_flags)
     output(f"CPU acceleration instructions: {acceleration or 'unverified'}")
     output(f"RAM: {gib(report.available_ram)} available of {gib(report.total_ram)}")
-    output(f"Disk: {gib(report.free_data_disk)} free for Balaji, {gib(report.free_model_disk)} for models (local estimate)")
+    output(
+        f"Disk: {gib(report.free_data_disk)} free for Balaji, {gib(report.free_model_disk)} for models (local estimate)"
+    )
     for gpu in report.gpus:
-        memory = f", {gib(gpu.available_vram)} available VRAM" if gpu.available_vram is not None else ", available VRAM unknown"
+        memory = (
+            f", {gib(gpu.available_vram)} available VRAM"
+            if gpu.available_vram is not None
+            else ", available VRAM unknown"
+        )
         output(f"GPU: {gpu.name} ({gpu.acceleration}{memory})")
     if not report.gpus:
         output("GPU: no compatible accelerator confirmed; CPU profile")
+    from . import voice
+
+    if voice.input_muted(config.load_settings().microphone):
+        output(voice.MUTED_INPUT)
     output(f"Microphone: {availability(report.microphone)}; speaker: {availability(report.speaker)}")
-    output(f"Desktop: {report.desktop or 'unknown'}; session: {report.session_type or 'unknown'}; file opener: {availability(report.can_open_files)}")
+    output(
+        f"Desktop: {report.desktop or 'unknown'}; session: {report.session_type or 'unknown'}; file opener: {availability(report.can_open_files)}"
+    )
 
 
 def voice_readiness() -> dict[str, bool]:
@@ -39,10 +52,12 @@ def voice_readiness() -> dict[str, bool]:
 
     selected = config.load_settings().voice_name or voice.PIPER_VOICE
     return {
-        "whisper": voice.WHISPER_BIN.is_file() and voice.WHISPER_MODEL.is_file(),
-        "piper": (importlib.util.find_spec("piper") is not None
-                  and (voice.VOICE_DIR / f"{selected}.onnx").is_file()
-                  and (voice.VOICE_DIR / f"{selected}.onnx.json").is_file()),
+        "whisper": voice.WHISPER_BIN.is_file() and voice.selected_whisper_model().is_file(),
+        "piper": (
+            importlib.util.find_spec("piper") is not None
+            and (voice.VOICE_DIR / f"{selected}.onnx").is_file()
+            and (voice.VOICE_DIR / f"{selected}.onnx.json").is_file()
+        ),
         "ffmpeg": shutil.which("ffmpeg") is not None,
         "playback": shutil.which("aplay") is not None,
     }
@@ -52,8 +67,7 @@ def _yes(prompt: Callable[[str], str], message: str) -> bool:
     return prompt(f"{message} [y/N] ").strip().casefold() in {"y", "yes"}
 
 
-def run(settings: config.Settings, prompt: Callable[[str], str] = input,
-        output: Callable[[str], None] = print) -> bool:
+def run(settings: config.Settings, prompt: Callable[[str], str] = input, output: Callable[[str], None] = print) -> bool:
     """Return true once the user finishes setup, including explicitly deferred inference."""
     output("\nWelcome to Balaji AI. Your settings, memory and conversations are stored on this device.")
     output(f"Settings: {config.SETTINGS_PATH}\nDatabase: {config.DB_PATH}")
@@ -71,7 +85,9 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
             if _yes(prompt, "Contact GitHub for official Ollama release information?"):
                 try:
                     release = installer.release_info()
-                    output(f"Ollama {release.version}: {gib(release.size)} download; allow at least {gib(release.size * 4)} for installation.")
+                    output(
+                        f"Ollama {release.version}: {gib(release.size)} download; allow at least {gib(release.size * 4)} for installation."
+                    )
                     if _yes(prompt, f"Download and install this verified release under {config.DATA_DIR / 'runtime'}?"):
                         settings.ollama_binary = str(installer.install(release, output))
                         config.save_settings(settings)
@@ -93,9 +109,13 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
                 output("Local Ollama is unavailable. Inference can be configured later.")
             installed_names = {item.name for item in installed}
             spec, fits = recommend(report, installed_names)
-            output(f"Recommended: {spec.name}, {spec.quantization}, download {gib(spec.download_bytes)}, context {spec.context_length} tokens.")
+            output(
+                f"Recommended: {spec.name}, {spec.quantization}, download {gib(spec.download_bytes)}, context {spec.context_length} tokens."
+            )
             if not fits:
-                output("Available memory is currently below the estimate for even the smallest candidate. Close other applications before inference.")
+                output(
+                    "Available memory is currently below the estimate for even the smallest candidate. Close other applications before inference."
+                )
             choices = catalog().models
             for index, item in enumerate(choices, 1):
                 status = "installed" if item.name in installed_names else gib(item.download_bytes) + " download"
@@ -119,13 +139,19 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
             if selected != settings.model:
                 output(f"Active BALAJI_MODEL environment override: {selected}")
             chosen = find_model(selected)
-            ready = bool(running and (runtime.model_verified(chosen, installed) if chosen else selected in installed_names))
+            ready = bool(
+                running and (runtime.model_verified(chosen, installed) if chosen else selected in installed_names)
+            )
             if chosen and running and not ready and selected in installed_names:
-                output("Installed model digest differs from the reviewed catalog; setup will only use the reviewed version.")
+                output(
+                    "Installed model digest differs from the reviewed catalog; setup will only use the reviewed version."
+                )
             if not ready and chosen and running and settings.network_mode != "restricted":
                 if report.free_model_disk < chosen.download_bytes + 256 * hardware.MIB:
                     output("Insufficient estimated model storage. Free disk space, then retry setup.")
-                elif _yes(prompt, f"Download {chosen.name} ({gib(chosen.download_bytes)}) from the public Ollama registry?"):
+                elif _yes(
+                    prompt, f"Download {chosen.name} ({gib(chosen.download_bytes)}) from the public Ollama registry?"
+                ):
                     try:
                         installer.check_registry_manifest(chosen.name, chosen.manifest_sha256)
                         runtime.pull_model(chosen, output)
@@ -135,8 +161,11 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
             elif settings.network_mode == "restricted" and not ready:
                 output("Restricted mode blocks network downloads.")
 
-            if ready and settings.network_mode != "restricted" and _yes(
-                    prompt, "Check internet connectivity using the public Ollama model registry?"):
+            if (
+                ready
+                and settings.network_mode != "restricted"
+                and _yes(prompt, "Check internet connectivity using the public Ollama model registry?")
+            ):
                 try:
                     installer.check_registry_manifest(spec.name, spec.manifest_sha256)
                     output("Connectivity: public model registry reachable.")
@@ -168,10 +197,16 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
     with storage.connection() as db:
         db.execute("SELECT 1").fetchone()
     output("SQLite database health: passed. Local document storage is initialized.")
-    output("Speech readiness: " + ", ".join(f"{name} {'ready' if available else 'missing'}" for name, available in voice_readiness().items()))
-    output("Use balaji setup --desktop for optional speech and desktop configuration, scope/index commands for approved directories, and mcp commands for integrations.")
+    output(
+        "Speech readiness: "
+        + ", ".join(f"{name} {'ready' if available else 'missing'}" for name, available in voice_readiness().items())
+    )
+    output(
+        "Use balaji setup --desktop for optional speech and desktop configuration, scope/index commands for approved directories, and mcp commands for integrations."
+    )
     if (not ready or health.startswith("failed")) and not _yes(
-            prompt, "Finish setup in limited mode and configure inference later?"):
+        prompt, "Finish setup in limited mode and configure inference later?"
+    ):
         output("Setup progress saved. Run balaji setup to resume.")
         return False
     settings.setup_complete = True
@@ -180,12 +215,21 @@ def run(settings: config.Settings, prompt: Callable[[str], str] = input,
     return True
 
 
-def configure_desktop(settings: config.Settings, prompt: Callable[[str], str] = input, output: Callable[[str], None] = print) -> None:
+def configure_desktop(
+    settings: config.Settings, prompt: Callable[[str], str] = input, output: Callable[[str], None] = print
+) -> None:
     from pathlib import Path
 
     from . import desktop_commands, voice
 
-    output("Native desktop readiness: " + ("Qt graphical session available" if desktop_commands.available() else "desktop optional dependencies or display unavailable"))
+    output(
+        "Native desktop readiness: "
+        + (
+            "Qt graphical session available"
+            if desktop_commands.available()
+            else "desktop optional dependencies or display unavailable"
+        )
+    )
     output("Speech readiness: " + ", ".join(f"{name}={ready}" for name, ready in voice_readiness().items()))
     language = prompt("Speech language [en/hi/mr/auto, Enter to keep]: ").strip().lower()
     if language in {"en", "hi", "mr", "auto"}:
@@ -218,4 +262,6 @@ def configure_desktop(settings: config.Settings, prompt: Callable[[str], str] = 
             output(f"Speech unavailable: {exc}")
     if desktop_commands.available() and _yes(prompt, "Enable Balaji graphical startup at login?"):
         desktop_commands.autostart(True)
-    output("Configuration saved. Run balaji doctor and balaji start. Speech and wake models must be installed separately with your authorization.")
+    output(
+        "Configuration saved. Run balaji doctor and balaji start. Speech and wake models must be installed separately with your authorization."
+    )

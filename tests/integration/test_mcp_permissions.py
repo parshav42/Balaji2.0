@@ -1,4 +1,5 @@
 """Real packaged SDK subprocess and trusted host permission-boundary tests."""
+
 import json
 import sys
 import time
@@ -21,12 +22,16 @@ def test_real_stdio_task_flow_and_cleanup():
     caller = state.local_caller("terminal")
     description = "Prepare for my AI interview"
     assert not client.connected("builtin")
-    rejected = dispatcher.invoke("create_task", {"description": description}, caller, approval=lambda *_: False, native=False)
+    rejected = dispatcher.invoke(
+        "create_task", {"description": description}, caller, approval=lambda *_: False, native=False
+    )
     assert rejected.status == "denied" and storage.tasks() == []
     assert client.connected("builtin")
     children = [p for p in psutil.Process().children(recursive=True) if "balaji.mcp.builtin_server" in p.cmdline()]
     assert len(children) == 1
-    approved = dispatcher.invoke("create_task", {"description": description}, caller, approval=lambda *_: True, native=False)
+    approved = dispatcher.invoke(
+        "create_task", {"description": description}, caller, approval=lambda *_: True, native=False
+    )
     assert approved.ok and approved.data["id"] == 1
     found = dispatcher.invoke("list_tasks", {}, caller, native=False)
     assert description in found.text
@@ -39,10 +44,16 @@ def test_real_stdio_task_flow_and_cleanup():
 
 
 def test_dashboard_binding_and_simultaneous_clicks(monkeypatch):
-    monkeypatch.setattr(inference, "chat", lambda *_a, **_k: {
-        "content": "", "tool_calls": [{"function": {"name": "builtin__create_task",
-                                                    "arguments": {"description": "  Dashboard task  "}}}]
-    })
+    monkeypatch.setattr(
+        inference,
+        "chat",
+        lambda *_a, **_k: {
+            "content": "",
+            "tool_calls": [
+                {"function": {"name": "builtin__create_task", "arguments": {"description": "  Dashboard task  "}}}
+            ],
+        },
+    )
     with TestClient(server.app) as browser:
         response = browser.post("/api/chat", json={"message": "Create task", "session_id": "alpha"})
         assert response.status_code == 200
@@ -54,10 +65,14 @@ def test_dashboard_binding_and_simultaneous_clicks(monkeypatch):
         other = TestClient(server.app)
         try:
             assert other.get("/api/approvals/alpha").json() == []
-            assert other.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "alpha"}).status_code == 404
+            assert (
+                other.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "alpha"}).status_code == 404
+            )
         finally:
             other.close()
-        assert browser.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "wrong"}).status_code == 404
+        assert (
+            browser.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "wrong"}).status_code == 404
+        )
         barrier = Barrier(2)
 
         def click():
@@ -71,9 +86,16 @@ def test_dashboard_binding_and_simultaneous_clicks(monkeypatch):
         assert all(value["status"] in {"approved", "processing"} for value in values)
         assert len(storage.tasks()) == 1
         assert browser.get("/api/tasks").json()[0]["description"] == "Dashboard task"
-        assert browser.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "alpha"}).json()["status"] == "approved"
+        assert (
+            browser.post(f"/api/approvals/{token}", json={"approved": True, "session_id": "alpha"}).json()["status"]
+            == "approved"
+        )
         assert len(storage.tasks()) == 1
-        dispatches = [r for r in state.recent_audit(100) if r["tool_id"] == "builtin__create_task" and r["reason"] == "authorized_dispatch"]
+        dispatches = [
+            r
+            for r in state.recent_audit(100)
+            if r["tool_id"] == "builtin__create_task" and r["reason"] == "authorized_dispatch"
+        ]
         assert len(dispatches) == 1
 
 
@@ -107,9 +129,12 @@ def test_binding_argument_expiry_revocation_and_legacy_rows():
 def test_strict_arguments_secret_filter_and_redacted_audit():
     caller = state.local_caller()
     forbidden = lambda *_: pytest.fail("invalid or denied input prompted")
-    calls = [("create_task", {"description": "x", "shell": "rm -rf /"}),
-             ("complete_task", {"task_id": "1"}), ("remember_fact", {"fact": "my password is ABC"}),
-             ("unknown_tool", {"data": "private"})]
+    calls = [
+        ("create_task", {"description": "x", "shell": "rm -rf /"}),
+        ("complete_task", {"task_id": "1"}),
+        ("remember_fact", {"fact": "my password is ABC"}),
+        ("unknown_tool", {"data": "private"}),
+    ]
     for name, args in calls:
         assert dispatcher.invoke(name, args, caller, approval=forbidden).status == "denied"
     assert not storage.tasks() and not storage.notes()
@@ -243,8 +268,11 @@ def test_crashed_external_write_unknown_and_no_replay(external):
     pending = dispatcher.invoke(tool.id, {"value": "synthetic"}, caller).pending
     state.save_pending(caller, pending)
     result = dispatcher.decide(pending["id"], True, caller)
-    assert result["status"] == "unknown" and "verify" in result["result"].lower() or (
-        result["status"] == "unknown" and "check" in result["result"].lower())
+    assert (
+        result["status"] == "unknown"
+        and "verify" in result["result"].lower()
+        or (result["status"] == "unknown" and "check" in result["result"].lower())
+    )
     assert marker.read_text().splitlines() == ["crash write"]
     assert dispatcher.decide(pending["id"], True, caller)["status"] == "unknown"
     assert marker.read_text().splitlines() == ["crash write"]
@@ -258,8 +286,11 @@ def test_cancel_external_operation_releases_child_and_recovers(external):
     cancel = Cancellation()
     result = []
     caller = state.local_caller("slow")
-    worker = Thread(target=lambda: result.append(dispatcher.invoke(
-        tool.id, {"value": "synthetic"}, caller, approval=lambda *_: True, cancel=cancel)))
+    worker = Thread(
+        target=lambda: result.append(
+            dispatcher.invoke(tool.id, {"value": "synthetic"}, caller, approval=lambda *_: True, cancel=cancel)
+        )
+    )
     worker.start()
     try:
         until = time.monotonic() + 5

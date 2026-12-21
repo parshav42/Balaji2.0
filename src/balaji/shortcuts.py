@@ -1,4 +1,5 @@
 """Optional global shortcuts using X11 grabs or the Wayland portal."""
+
 from __future__ import annotations
 
 import asyncio
@@ -64,13 +65,22 @@ async def portal(stop: Event, emit: Callable[[str], None], status: Callable[[str
         if message.message_type == MessageType.SIGNAL:
             if message.interface == "org.freedesktop.portal.Request" and message.member == "Response":
                 responses[message.path] = message.body
-            elif (message.interface == interface and message.member == "Activated" and current_session
-                  and message.body[0] == current_session and message.body[1] in {"activate", "stop"}):
+            elif (
+                message.interface == interface
+                and message.member == "Activated"
+                and current_session
+                and message.body[0] == current_session
+                and message.body[1] in {"activate", "stop"}
+            ):
                 emit(message.body[1])
         return False
 
     async def call(member, signature, body):
-        reply = await bus.call(Message(destination=destination, path=path, interface=interface, member=member, signature=signature, body=body))
+        reply = await bus.call(
+            Message(
+                destination=destination, path=path, interface=interface, member=member, signature=signature, body=body
+            )
+        )
         if reply.message_type == MessageType.ERROR:
             raise RuntimeError("GlobalShortcuts portal unavailable or denied")
         return reply.body[0]
@@ -87,25 +97,53 @@ async def portal(stop: Event, emit: Callable[[str], None], status: Callable[[str
         return values
 
     try:
-        await bus.call(Message(destination="org.freedesktop.DBus", path="/org/freedesktop/DBus", interface="org.freedesktop.DBus",
-                               member="AddMatch", signature="s", body=["type='signal',sender='org.freedesktop.portal.Desktop'"]))
+        await bus.call(
+            Message(
+                destination="org.freedesktop.DBus",
+                path="/org/freedesktop/DBus",
+                interface="org.freedesktop.DBus",
+                member="AddMatch",
+                signature="s",
+                body=["type='signal',sender='org.freedesktop.portal.Desktop'"],
+            )
+        )
         bus.add_message_handler(receive)
         token = uuid4().hex
-        handle = await call("CreateSession", "a{sv}", [{"handle_token": Variant("s", "request"+token), "session_handle_token": Variant("s", "balaji"+token)}])
+        handle = await call(
+            "CreateSession",
+            "a{sv}",
+            [{"handle_token": Variant("s", "request" + token), "session_handle_token": Variant("s", "balaji" + token)}],
+        )
         values = await response(handle)
         current_session = values["session_handle"].value
         settings = config.load_settings()
         shortcuts = []
-        for action, title, key in (("activate", "Activate Balaji", settings.activate_shortcut), ("stop", "Stop Balaji", settings.stop_shortcut)):
-            shortcuts.append([action, {"description": Variant("s", title), "preferred_trigger": Variant("s", key.upper())}])
-        handle = await call("BindShortcuts", "oa(sa{sv})sa{sv}", [current_session, shortcuts, "", {"handle_token": Variant("s", "bind"+token)}])
+        for action, title, key in (
+            ("activate", "Activate Balaji", settings.activate_shortcut),
+            ("stop", "Stop Balaji", settings.stop_shortcut),
+        ):
+            shortcuts.append(
+                [action, {"description": Variant("s", title), "preferred_trigger": Variant("s", key.upper())}]
+            )
+        handle = await call(
+            "BindShortcuts",
+            "oa(sa{sv})sa{sv}",
+            [current_session, shortcuts, "", {"handle_token": Variant("s", "bind" + token)}],
+        )
         await response(handle)
         status("Wayland portal shortcuts registered.")
         while not stop.is_set():
             await asyncio.sleep(0.2)
     finally:
         if current_session:
-            await bus.call(Message(destination=destination, path=current_session, interface="org.freedesktop.portal.Session", member="Close"))
+            await bus.call(
+                Message(
+                    destination=destination,
+                    path=current_session,
+                    interface="org.freedesktop.portal.Session",
+                    member="Close",
+                )
+            )
         bus.disconnect()
 
 

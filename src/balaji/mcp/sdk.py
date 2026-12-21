@@ -1,4 +1,5 @@
 """Native extension SDK and shared inventory for native and discovered MCP tools."""
+
 from __future__ import annotations
 
 import sys
@@ -12,9 +13,26 @@ from balaji.resource_manager import tool_memory_available
 from .catalog import BUILTINS
 from .types import Tool, ToolError, digest, valid_server_id, valid_tool_name, validate_schema
 
-SCOPES = frozenset({"time.read", "tasks.read", "tasks.write", "memory.read", "memory.write", "documents.read",
-                    "documents.write", "filesystem.read", "filesystem.write", "system.read", "system.execute",
-                    "network.access", "browser.read", "browser.write", "desktop.control", "email.send"})
+SCOPES = frozenset(
+    {
+        "time.read",
+        "tasks.read",
+        "tasks.write",
+        "memory.read",
+        "memory.write",
+        "documents.read",
+        "documents.write",
+        "filesystem.read",
+        "filesystem.write",
+        "system.read",
+        "system.execute",
+        "network.access",
+        "browser.read",
+        "browser.write",
+        "desktop.control",
+        "email.send",
+    }
+)
 
 
 class ToolRegistry:
@@ -24,29 +42,49 @@ class ToolRegistry:
         self._lock = RLock()
 
     def register(self, tool: Tool) -> Tool:
-        if (not valid_server_id(tool.server) or not valid_tool_name(tool.name) or tool.server == "builtin"
-                or not tool.description.strip() or not tool.version or not callable(tool.handler)
-                or tool.verifier is not None and not callable(tool.verifier)
-                or not 0 < tool.timeout <= 300 or tool.memory_bytes < 0
-                or tool.risk not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
-                or tool.side_effect not in {"read", "reversible", "external", "irreversible"}
-                or tool.provider not in {"native", "api", "browser", "accessibility", "vision", "platform"}
-                or not set(tool.required_permissions) <= SCOPES):
+        if (
+            not valid_server_id(tool.server)
+            or not valid_tool_name(tool.name)
+            or tool.server == "builtin"
+            or not tool.description.strip()
+            or not tool.version
+            or not callable(tool.handler)
+            or tool.verifier is not None
+            and not callable(tool.verifier)
+            or not 0 < tool.timeout <= 300
+            or tool.memory_bytes < 0
+            or tool.risk not in {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+            or tool.side_effect not in {"read", "reversible", "external", "irreversible"}
+            or tool.provider not in {"native", "api", "browser", "accessibility", "vision", "platform"}
+            or not set(tool.required_permissions) <= SCOPES
+        ):
             raise ToolError("invalid_tool_definition", "denied")
         validate_schema(tool.schema)
         validate_schema(tool.output_schema)
-        if (tool.read and (tool.side_effect != "read" or any(not scope.endswith(".read") and scope != "network.access"
-                                                            for scope in tool.required_permissions))
-                or not tool.read and tool.side_effect == "read"
-                or tool.side_effect in {"external", "irreversible"} and tool.risk not in {"HIGH", "CRITICAL"}
-                or tool.side_effect == "reversible" and tool.risk == "LOW"
-                or {"system.execute", "email.send", "desktop.control"} & set(tool.required_permissions)
-                and tool.risk not in {"HIGH", "CRITICAL"}):
+        if (
+            tool.read
+            and (
+                tool.side_effect != "read"
+                or any(not scope.endswith(".read") and scope != "network.access" for scope in tool.required_permissions)
+            )
+            or not tool.read
+            and tool.side_effect == "read"
+            or tool.side_effect in {"external", "irreversible"}
+            and tool.risk not in {"HIGH", "CRITICAL"}
+            or tool.side_effect == "reversible"
+            and tool.risk == "LOW"
+            or {"system.execute", "email.send", "desktop.control"} & set(tool.required_permissions)
+            and tool.risk not in {"HIGH", "CRITICAL"}
+        ):
             raise ToolError("inconsistent_tool_permissions", "denied")
         # The version is the developer's assertion of handler identity. Changes to
         # schemas and any execution/permission metadata invalidate older grants.
-        tool = replace(tool, fingerprint=digest(tool.metadata()), schema=deepcopy(tool.schema),
-                       output_schema=deepcopy(tool.output_schema))
+        tool = replace(
+            tool,
+            fingerprint=digest(tool.metadata()),
+            schema=deepcopy(tool.schema),
+            output_schema=deepcopy(tool.output_schema),
+        )
         with self._lock:
             if self.get(tool.id) is not None:
                 raise ToolError("duplicate_tool_id", "denied")
@@ -83,23 +121,35 @@ class ToolRegistry:
     def get(self, tool_id: str) -> Tool | None:
         with self._lock:
             return self._native.get(tool_id) or self._external.get(
-                (str(config.DB_PATH.resolve()), tool_id.partition("__")[0]), {}).get(tool_id)
+                (str(config.DB_PATH.resolve()), tool_id.partition("__")[0]), {}
+            ).get(tool_id)
 
     def all(self) -> list[Tool]:
         with self._lock:
             path = str(config.DB_PATH.resolve())
-            return [*self._native.values(), *(tool for (db, _), tools in self._external.items()
-                                             if db == path for tool in tools.values())]
+            return [
+                *self._native.values(),
+                *(tool for (db, _), tools in self._external.items() if db == path for tool in tools.values()),
+            ]
 
-    def discover(self, *, permissions: set[str] | None = None, platform: str | None = None,
-                 max_memory_bytes: int | None = None, enabled_only: bool = False) -> list[Tool]:
+    def discover(
+        self,
+        *,
+        permissions: set[str] | None = None,
+        platform: str | None = None,
+        max_memory_bytes: int | None = None,
+        enabled_only: bool = False,
+    ) -> list[Tool]:
         from . import state
 
-        return [tool for tool in self.all()
-                if (permissions is None or set(tool.required_permissions) <= permissions)
-                and (platform is None or not tool.platforms or platform in tool.platforms)
-                and (max_memory_bytes is None or tool.memory_bytes <= max_memory_bytes)
-                and (not enabled_only or state.enabled(tool.id))]
+        return [
+            tool
+            for tool in self.all()
+            if (permissions is None or set(tool.required_permissions) <= permissions)
+            and (platform is None or not tool.platforms or platform in tool.platforms)
+            and (max_memory_bytes is None or tool.memory_bytes <= max_memory_bytes)
+            and (not enabled_only or state.enabled(tool.id))
+        ]
 
     def set_enabled(self, tool_id: str, enabled: bool) -> None:
         from . import state
@@ -111,8 +161,12 @@ class ToolRegistry:
     def search(self, capability: str, *, eligible: bool = True) -> list[Tool]:
         from . import dispatcher
 
-        candidates = [tool for tool in self.all() if capability.casefold() in
-                      {item.casefold() for item in (*tool.capabilities, tool.scope, tool.id, tool.name)}]
+        candidates = [
+            tool
+            for tool in self.all()
+            if capability.casefold()
+            in {item.casefold() for item in (*tool.capabilities, tool.scope, tool.id, tool.name)}
+        ]
         if eligible:
             candidates = [tool for tool in candidates if dispatcher.policy(tool).mode != "deny"]
         return self.rank(candidates)
@@ -128,8 +182,15 @@ class ToolRegistry:
             failure_rate = recent["failures"] / recent["samples"] if recent else 0
             latency = recent["mean_duration_ms"] if recent else tool.timeout * 1000
             cold = tool.provider == "mcp" and not client.connected(tool.server)
-            return (preference[tool.provider], ("LOW", "MEDIUM", "HIGH", "CRITICAL").index(tool.risk),
-                    failure_rate, tool.memory_bytes, cold, latency, tool.id)
+            return (
+                preference[tool.provider],
+                ("LOW", "MEDIUM", "HIGH", "CRITICAL").index(tool.risk),
+                failure_rate,
+                tool.memory_bytes,
+                cold,
+                latency,
+                tool.id,
+            )
 
         return sorted(candidates, key=score)
 
@@ -152,9 +213,34 @@ def available(tool: Tool) -> bool:
 inventory = ToolRegistry()
 
 
-def register_native(*, namespace: str, name: str, description: str, version: str, input_schema: dict,
-                    output_schema: dict, permission: str, handler, verifier=None, **metadata) -> Tool:
+def register_native(
+    *,
+    namespace: str,
+    name: str,
+    description: str,
+    version: str,
+    input_schema: dict,
+    output_schema: dict,
+    permission: str,
+    handler,
+    verifier=None,
+    **metadata,
+) -> Tool:
     """Register trusted in-process Python code. Explicit tool permission is still required."""
-    return inventory.register(Tool(namespace, name, description, input_schema, permission,
-                                   metadata.pop("read", True), "", "Trusted native extension", version=version,
-                                   output_schema=output_schema, handler=handler, verifier=verifier, **metadata))
+    return inventory.register(
+        Tool(
+            namespace,
+            name,
+            description,
+            input_schema,
+            permission,
+            metadata.pop("read", True),
+            "",
+            "Trusted native extension",
+            version=version,
+            output_schema=output_schema,
+            handler=handler,
+            verifier=verifier,
+            **metadata,
+        )
+    )

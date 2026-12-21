@@ -15,8 +15,12 @@ class Response(io.BytesIO):
 
 
 def asset(data):
-    return installer.Release("v1.2.3", "https://github.com/ollama/ollama/releases/download/v1.2.3/archive",
-                             len(data), hashlib.sha256(data).hexdigest())
+    return installer.Release(
+        "v1.2.3",
+        "https://github.com/ollama/ollama/releases/download/v1.2.3/archive",
+        len(data),
+        hashlib.sha256(data).hexdigest(),
+    )
 
 
 def test_range_resume(monkeypatch, tmp_path):
@@ -90,7 +94,11 @@ def test_model_pull_requires_actual_verified_result(monkeypatch):
     spec = catalog().models[0]
     lines = b'{"status":"pulling","total":10,"completed":5}\n{"status":"success"}\n'
     monkeypatch.setattr(runtime, "_request", lambda *_args, **_kwargs: Response(lines))
-    monkeypatch.setattr(runtime, "installed_models", lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)])
+    monkeypatch.setattr(
+        runtime,
+        "installed_models",
+        lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)],
+    )
     progress = []
     runtime.pull_model(spec, progress.append)
     assert progress == ["pulling (50%)", "success"]

@@ -3,6 +3,7 @@
 Each connection owns its async context in one background task. The host serializes
 operations without holding SQLite locks while the server is running.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -110,9 +111,14 @@ def _remote_client(registration: registry.Registration):
             raise ToolError("remote_response_too_large")
         response.stream = BoundedStream(response.stream)
 
-    return httpx.AsyncClient(headers={"Authorization": "Bearer " + token}, verify=_tls_verify(),
-                             follow_redirects=False, trust_env=False, timeout=httpx.Timeout(CALL_TIMEOUT),
-                             event_hooks={"request": [guard], "response": [inspect_response]})
+    return httpx.AsyncClient(
+        headers={"Authorization": "Bearer " + token},
+        verify=_tls_verify(),
+        follow_redirects=False,
+        trust_env=False,
+        timeout=httpx.Timeout(CALL_TIMEOUT),
+        event_hooks={"request": [guard], "response": [inspect_response]},
+    )
 
 
 class Connection:
@@ -154,21 +160,31 @@ class Connection:
             async with AsyncExitStack() as stack:
                 if registration.kind == "remote":
                     http = await stack.enter_async_context(_remote_client(registration))
-                    read, write, _ = await stack.enter_async_context(streamable_http_client(
-                        registration.options["url"], http_client=http, terminate_on_close=True))
+                    read, write, _ = await stack.enter_async_context(
+                        streamable_http_client(registration.options["url"], http_client=http, terminate_on_close=True)
+                    )
                 else:
                     env = {"PATH": os.defpath, "LANG": "C.UTF-8"}
                     if registration.kind == "builtin":
-                        env.update({"BALAJI_HOME": str(config.DATA_DIR.resolve()), "BALAJI_DB": str(config.DB_PATH.resolve()),
-                               "BALAJI_OLLAMA_URL": config.OLLAMA_URL, "BALAJI_MODEL": config.MODEL,
-                               "BALAJI_EMBED_MODEL": "", "BALAJI_MCP_PRIVATE_KEY": self.private_key})
+                        env.update(
+                            {
+                                "BALAJI_HOME": str(config.DATA_DIR.resolve()),
+                                "BALAJI_DB": str(config.DB_PATH.resolve()),
+                                "BALAJI_OLLAMA_URL": config.OLLAMA_URL,
+                                "BALAJI_MODEL": config.MODEL,
+                                "BALAJI_EMBED_MODEL": "",
+                                "BALAJI_MCP_PRIVATE_KEY": self.private_key,
+                            }
+                        )
                         command, args = sys.executable, ["-m", "balaji.mcp.builtin_server"]
                     else:
                         command, args = registration.options["command"], registration.options["args"]
                     read, write = await stack.enter_async_context(
-                        bounded_stdio(command, args, env, str(config.DATA_DIR.resolve())))
-                session = await stack.enter_async_context(ClientSession(
-                    read, write, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT)))
+                        bounded_stdio(command, args, env, str(config.DATA_DIR.resolve()))
+                    )
+                session = await stack.enter_async_context(
+                    ClientSession(read, write, read_timeout_seconds=timedelta(seconds=CALL_TIMEOUT))
+                )
                 initialized = await asyncio.wait_for(session.initialize(), DISCOVERY_TIMEOUT)
                 self.ready.set()
                 while not self.closing.is_set():
@@ -181,17 +197,29 @@ class Connection:
                         active = None
                         continue
                     try:
-                        answer = await asyncio.wait_for(job.operation(session, initialized),
-                                                        max(0.01, job.deadline - time.monotonic()))
+                        answer = await asyncio.wait_for(
+                            job.operation(session, initialized), max(0.01, job.deadline - time.monotonic())
+                        )
                         if not job.future.done():
                             job.future.set_result(answer)
                         active = None
                     except Exception as exc:  # noqa: BLE001 - normalize transport/protocol failures.
                         self.closing.set()  # The worker is already unwinding its owned contexts.
-                        reason = ("mcp_timeout" if isinstance(exc, TimeoutError) else str(exc) if isinstance(exc, ToolError) else "mcp_request_failed")
+                        reason = (
+                            "mcp_timeout"
+                            if isinstance(exc, TimeoutError)
+                            else str(exc)
+                            if isinstance(exc, ToolError)
+                            else "mcp_request_failed"
+                        )
                         if not job.future.done():
-                            job.future.set_exception(ToolError(reason, dispatched=job.sent.is_set(),
-                                                                 status=exc.status if isinstance(exc, ToolError) else "failure"))
+                            job.future.set_exception(
+                                ToolError(
+                                    reason,
+                                    dispatched=job.sent.is_set(),
+                                    status=exc.status if isinstance(exc, ToolError) else "failure",
+                                )
+                            )
                         active = None
                         break
         except asyncio.CancelledError:
@@ -229,8 +257,13 @@ class Connection:
         if self.thread is not None:
             self.thread.join(timeout=4)
 
-    def execute(self, operation: Callable[[Any, Any], Awaitable[Any]], cancel: Cancellation,
-                timeout: float, sent: Event | None = None) -> Any:
+    def execute(
+        self,
+        operation: Callable[[Any, Any], Awaitable[Any]],
+        cancel: Cancellation,
+        timeout: float,
+        sent: Event | None = None,
+    ) -> Any:
         sent = sent or Event()
         deadline = time.monotonic() + timeout
         acquired = False
@@ -247,8 +280,10 @@ class Connection:
             while not self.ready.wait(timeout=0.05):
                 if cancel.cancelled or time.monotonic() >= deadline:
                     self.close()
-                    raise ToolError("mcp_cancelled" if cancel.cancelled else "mcp_timeout",
-                                    "cancelled" if cancel.cancelled else "failure")
+                    raise ToolError(
+                        "mcp_cancelled" if cancel.cancelled else "mcp_timeout",
+                        "cancelled" if cancel.cancelled else "failure",
+                    )
             if not self.connected or not self.loop or not self.jobs:
                 raise self.error or ToolError("mcp_connection_closed")
             if cancel.cancelled:
@@ -371,18 +406,45 @@ async def _discover(session, initialized, registration: registry.Registration) -
             validate_schema(raw.outputSchema)
         if registration.kind == "builtin":
             expected = BUILTINS.get(raw.name)
-            if identity != (SERVER_NAME, SERVER_VERSION) or not expected or (
-                    expected.schema != raw.inputSchema or expected.description != raw.description):
+            if (
+                identity != (SERVER_NAME, SERVER_VERSION)
+                or not expected
+                or (expected.schema != raw.inputSchema or expected.description != raw.description)
+            ):
                 raise ToolError("builtin_identity_or_schema_changed", "denied")
             found.append(expected)
         else:
-            fingerprint = digest([registration.fingerprint, registration.revision, identity,
-                                  raw.name, raw.description, raw.inputSchema, raw.outputSchema])
-            found.append(Tool(registration.id, raw.name, f"External tool {raw.name}; requires explicit approval.",
-                              raw.inputSchema, f"external:{registration.id}", False, fingerprint, registration.destination,
-                              version="1" if not valid_tool_name(identity[1]) else identity[1][:128], output_schema=raw.outputSchema or {"type": "object"},
-                              risk="HIGH", side_effect="external", network=registration.kind == "remote", memory_bytes=32 * 1024 * 1024,
-                              capabilities=(raw.name, registration.id), provider="mcp"))
+            fingerprint = digest(
+                [
+                    registration.fingerprint,
+                    registration.revision,
+                    identity,
+                    raw.name,
+                    raw.description,
+                    raw.inputSchema,
+                    raw.outputSchema,
+                ]
+            )
+            found.append(
+                Tool(
+                    registration.id,
+                    raw.name,
+                    f"External tool {raw.name}; requires explicit approval.",
+                    raw.inputSchema,
+                    f"external:{registration.id}",
+                    False,
+                    fingerprint,
+                    registration.destination,
+                    version="1" if not valid_tool_name(identity[1]) else identity[1][:128],
+                    output_schema=raw.outputSchema or {"type": "object"},
+                    risk="HIGH",
+                    side_effect="external",
+                    network=registration.kind == "remote",
+                    memory_bytes=32 * 1024 * 1024,
+                    capabilities=(raw.name, registration.id),
+                    provider="mcp",
+                )
+            )
     resources = await _pages(session.list_resources, "resources") if caps.resources else []
     prompts = await _pages(session.list_prompts, "prompts") if caps.prompts else []
     extras = []
@@ -395,16 +457,40 @@ async def _discover(session, initialized, registration: registry.Registration) -
                 arguments = getattr(item, "arguments", None) or []
                 if len(arguments) > 32 or any(not valid_tool_name(arg.name) for arg in arguments):
                     continue
-                schema = {"type": "object", "properties": {arg.name: {"type": "string", "maxLength": 4000} for arg in arguments},
-                          "required": [arg.name for arg in arguments if arg.required], "additionalProperties": False}
+                schema = {
+                    "type": "object",
+                    "properties": {arg.name: {"type": "string", "maxLength": 4000} for arg in arguments},
+                    "required": [arg.name for arg in arguments if arg.required],
+                    "additionalProperties": False,
+                }
                 name = operation + "." + digest(target)[:16]
                 fp = digest([registration.fingerprint, registration.revision, identity, operation, target, schema])
-                extras.append(Tool(registration.id, name, f"Read approved MCP {operation} {name}.", schema,
-                                   f"external:{registration.id}", False, fp, registration.destination,
-                                   risk="HIGH", memory_bytes=32 * 1024 * 1024, network=registration.kind == "remote",
-                                   side_effect="external", provider="mcp", mcp_operation="resource" if operation == "resource" else "prompt", mcp_target=target))
-    return Discovery(found, [str(item.uri)[:2048] for item in resources],
-                     [item.name[:128] for item in prompts], initialized.protocolVersion, extras)
+                extras.append(
+                    Tool(
+                        registration.id,
+                        name,
+                        f"Read approved MCP {operation} {name}.",
+                        schema,
+                        f"external:{registration.id}",
+                        False,
+                        fp,
+                        registration.destination,
+                        risk="HIGH",
+                        memory_bytes=32 * 1024 * 1024,
+                        network=registration.kind == "remote",
+                        side_effect="external",
+                        provider="mcp",
+                        mcp_operation="resource" if operation == "resource" else "prompt",
+                        mcp_target=target,
+                    )
+                )
+    return Discovery(
+        found,
+        [str(item.uri)[:2048] for item in resources],
+        [item.name[:128] for item in prompts],
+        initialized.protocolVersion,
+        extras,
+    )
 
 
 def discover(server_id: str, cancel: Cancellation | None = None) -> Discovery:
@@ -413,8 +499,9 @@ def discover(server_id: str, cancel: Cancellation | None = None) -> Discovery:
     for attempt in range(2):
         conn = connection(server_id)
         try:
-            result = conn.execute(partial(_discover, registration=conn.registration),
-                                  cancel, max(0.01, deadline - time.monotonic()))
+            result = conn.execute(
+                partial(_discover, registration=conn.registration), cancel, max(0.01, deadline - time.monotonic())
+            )
             inventory.replace_discovered(server_id, result.capabilities)
             return result
         except ToolError as exc:
@@ -437,7 +524,15 @@ def resolve(tool_id: str, cancel: Cancellation) -> Tool:
     raise ToolError("unknown_tool", "denied")
 
 
-def call(tool: Tool, args: dict, cancel: Cancellation, before_send: Callable[[], None] | None = None, *, execution_id: str = "", dispatch_nonce: str = "") -> Outcome:
+def call(
+    tool: Tool,
+    args: dict,
+    cancel: Cancellation,
+    before_send: Callable[[], None] | None = None,
+    *,
+    execution_id: str = "",
+    dispatch_nonce: str = "",
+) -> Outcome:
     if before_send is None or not execution_id or not dispatch_nonce:
         raise ToolError("permission_denied", "denied")
     conn = connection(tool.server)
@@ -456,7 +551,9 @@ def call(tool: Tool, args: dict, cancel: Cancellation, before_send: Callable[[],
             before_send()
         meta = None
         if tool.server == "builtin":
-            signature = hmac.digest(bytes.fromhex(conn.private_key), canonical([dispatch_nonce, tool.name, args]).encode(), "sha256").hex()
+            signature = hmac.digest(
+                bytes.fromhex(conn.private_key), canonical([dispatch_nonce, tool.name, args]).encode(), "sha256"
+            ).hex()
             meta = {"balajiNonce": dispatch_nonce, "balajiSignature": signature}
         elif not state.claim_dispatch(dispatch_nonce, tool.id, args):
             raise ToolError("permission_denied", "denied")
@@ -474,22 +571,31 @@ def call(tool: Tool, args: dict, cancel: Cancellation, before_send: Callable[[],
             if len(text.encode()) > MAX_RESULT_BYTES:
                 raise ToolError("mcp_result_size_limit", dispatched=True)
             return Outcome("success", text, data)
-        result = await session.call_tool(tool.name, args, read_timeout_seconds=timedelta(seconds=min(CALL_TIMEOUT, tool.timeout)), meta=meta)
+        result = await session.call_tool(
+            tool.name, args, read_timeout_seconds=timedelta(seconds=min(CALL_TIMEOUT, tool.timeout)), meta=meta
+        )
         if tool.server != "builtin":
             _same_registration(conn.registration)
         if len(canonical(result.model_dump(mode="json")).encode()) > MAX_RESULT_BYTES:
             raise ToolError("mcp_result_size_limit", dispatched=True)
         if tool.server == "builtin":
             data = result.structuredContent
-            if (not isinstance(data, dict) or data.get("status") not in {"success", "denied", "failure", "unknown"}
-                    or not isinstance(data.get("text"), str)
-                    or (data["status"] == "success") == result.isError
-                    or data.get("data") is not None and not isinstance(data["data"], dict)):
+            if (
+                not isinstance(data, dict)
+                or data.get("status") not in {"success", "denied", "failure", "unknown"}
+                or not isinstance(data.get("text"), str)
+                or (data["status"] == "success") == result.isError
+                or data.get("data") is not None
+                and not isinstance(data["data"], dict)
+            ):
                 raise ToolError("invalid_builtin_result", dispatched=True)
             return Outcome(data["status"], data["text"], data.get("data"))
         text = "\n".join(item.text for item in result.content if item.type == "text")
         text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
-        return Outcome("failure" if result.isError else "success", text or "External server returned no text.",
-                       result.structuredContent if isinstance(result.structuredContent, dict) else None)
+        return Outcome(
+            "failure" if result.isError else "success",
+            text or "External server returned no text.",
+            result.structuredContent if isinstance(result.structuredContent, dict) else None,
+        )
 
     return conn.execute(operation, cancel, min(CALL_TIMEOUT, tool.timeout), sent)

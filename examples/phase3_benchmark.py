@@ -1,4 +1,5 @@
 """Synthetic Phase 3 benchmarks, using temporary storage and local stdio only."""
+
 from __future__ import annotations
 
 import json
@@ -36,15 +37,26 @@ def rss_mib():
 
 
 def cli_metrics(home):
-    env = {**os.environ, "BALAJI_HOME": home, "BALAJI_DB": home + "/cli.sqlite3",
-           "BALAJI_OLLAMA_URL": "http://127.0.0.1:1"}
+    env = {
+        **os.environ,
+        "BALAJI_HOME": home,
+        "BALAJI_DB": home + "/cli.sqlite3",
+        "BALAJI_OLLAMA_URL": "http://127.0.0.1:1",
+    }
     command = [sys.executable, "-m", "balaji", "--help"]
     help_ms = median_ms(lambda: subprocess.run(command, env=env, stdout=subprocess.DEVNULL, check=True), 3)
-    script = ('from balaji import config, storage; from balaji.terminal import main; '
-              'config.save_settings(config.Settings(setup_complete=True)); storage.init_db(); print("READY",flush=True); main()')
+    script = (
+        "from balaji import config, storage; from balaji.terminal import main; "
+        'config.save_settings(config.Settings(setup_complete=True)); storage.init_db(); print("READY",flush=True); main()'
+    )
     start = time.perf_counter()
-    proc = subprocess.Popen([sys.executable, "-u", "-c", script], env=env, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(
+        [sys.executable, "-u", "-c", script],
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
     try:
         assert proc.stdout and proc.stdin
         output = b""
@@ -89,7 +101,9 @@ def main():
         result["native_time_median_ms"] = median_ms(lambda: dispatcher.invoke("get_current_time", {}, caller), 15)
         result["native_warm_rss_mib"] = rss_mib()
         script = Path(__file__).resolve().with_name("phase3_mcp_server.py")
-        options = registry.validated_options("bench", {"kind": "stdio", "command": sys.executable, "args": [str(script)]})
+        options = registry.validated_options(
+            "bench", {"kind": "stdio", "command": sys.executable, "args": [str(script)]}
+        )
         state.register("bench", options, registry.fingerprint("bench", options))
         start = time.perf_counter()
         discovery = client.discover("bench")
@@ -97,8 +111,10 @@ def main():
         result["mcp_warm_discovery_median_ms"] = median_ms(lambda: client.discover("bench"), 10)
         echo = next(tool for tool in discovery.tools if tool.name == "echo")
         state.set_permission(echo, "ask")
+
         def run_echo():
             assert dispatcher.invoke(echo.id, {"value": "synthetic"}, caller, approval=lambda *_: True).ok
+
         run_echo()
         result["mcp_warm_echo_median_ms"] = median_ms(run_echo, 10)
         result["mcp_connected_tree_rss_mib"] = rss_mib()
@@ -114,8 +130,9 @@ def main():
         from balaji.mcp import lifecycle
 
         with ThreadPoolExecutor(max_workers=1) as pool:
-            waiting = pool.submit(dispatcher.invoke, wait_tool.id, {"seconds": 10.0}, caller,
-                                  approval=lambda *_: True, cancel=cancel)
+            waiting = pool.submit(
+                dispatcher.invoke, wait_tool.id, {"seconds": 10.0}, caller, approval=lambda *_: True, cancel=cancel
+            )
             deadline = time.monotonic() + 5
             while not any(row["state"] == "executing" for row in lifecycle.history(tool_id=wait_tool.id)):
                 if time.monotonic() > deadline:
@@ -130,15 +147,25 @@ def main():
             result["mcp_connected_after_cancel"] = client.connected("bench")
 
         entered = Event()
+
         def slow(args, cancel):
             entered.set()
             while not cancel.cancelled:
                 time.sleep(0.005)
             cancel.check()
             return Outcome("success", "Finished")
-        tool = register_native(namespace="bench-native", name="slow", description="Synthetic delay", version="1",
-                               input_schema={"type": "object"}, output_schema={"type": "object"},
-                               permission="system.read", handler=slow, timeout=5)
+
+        tool = register_native(
+            namespace="bench-native",
+            name="slow",
+            description="Synthetic delay",
+            version="1",
+            input_schema={"type": "object"},
+            output_schema={"type": "object"},
+            permission="system.read",
+            handler=slow,
+            timeout=5,
+        )
         state.set_permission(tool, "always")
         a, b = Cancellation(), Cancellation()
         with ThreadPoolExecutor(max_workers=2) as pool:

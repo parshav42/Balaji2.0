@@ -2,6 +2,7 @@
 
 Training requires user-labeled audio. NumPy is loaded only when this backend runs.
 """
+
 from __future__ import annotations
 
 import math
@@ -17,24 +18,33 @@ def features(samples):
     import numpy as np
 
     samples = np.asarray(samples, dtype=np.float32)[-WINDOW:] / 32768
-    samples = np.pad(samples, (WINDOW-len(samples), 0))
+    samples = np.pad(samples, (WINDOW - len(samples), 0))
     frames = np.lib.stride_tricks.sliding_window_view(samples, 400)[::160]
     spectrum = np.abs(np.fft.rfft(frames * np.hanning(400), n=512, axis=1)) ** 2
-    freqs = np.fft.rfftfreq(512, 1/16000)
-    mel = 2595 * np.log10(1+freqs/700)
-    bands = np.linspace(2595*math.log10(1+80/700), 2595*math.log10(1+7600/700), 26)
-    filters = np.maximum(0, np.minimum((mel[:, None]-bands[:-2])/(bands[1:-1]-bands[:-2]),
-                                       (bands[2:]-mel[:, None])/(bands[2:]-bands[1:-1])))
+    freqs = np.fft.rfftfreq(512, 1 / 16000)
+    mel = 2595 * np.log10(1 + freqs / 700)
+    bands = np.linspace(2595 * math.log10(1 + 80 / 700), 2595 * math.log10(1 + 7600 / 700), 26)
+    filters = np.maximum(
+        0,
+        np.minimum(
+            (mel[:, None] - bands[:-2]) / (bands[1:-1] - bands[:-2]),
+            (bands[2:] - mel[:, None]) / (bands[2:] - bands[1:-1]),
+        ),
+    )
     values = np.log1p(spectrum @ filters)
     pooled = np.asarray([chunk.mean(axis=0) for chunk in np.array_split(values, 32)])
-    return ((pooled-pooled.mean()) / max(0.1, pooled.std())).reshape(-1).astype(np.float32)
+    return ((pooled - pooled.mean()) / max(0.1, pooled.std())).reshape(-1).astype(np.float32)
 
 
 def read_wav(path: Path):
     import numpy as np
 
     with wave.open(str(path), "rb") as audio:
-        if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (16000, 1, 2) or audio.getnframes() > WINDOW * 3:
+        if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (
+            16000,
+            1,
+            2,
+        ) or audio.getnframes() > WINDOW * 3:
             raise ValueError("Use short 16 kHz mono PCM16 wake clips")
         return np.frombuffer(audio.readframes(audio.getnframes()), dtype=np.int16)
 
@@ -54,8 +64,8 @@ def train(samples, labels, path: Path) -> None:
     for _ in range(300):
         score = np.clip(x @ weights + bias, -30, 30)
         probability = 1 / (1 + np.exp(-score))
-        error = probability-y
-        weights -= 0.05 * (x.T @ error / len(y) + 0.01*weights)
+        error = probability - y
+        weights -= 0.05 * (x.T @ error / len(y) + 0.01 * weights)
         bias -= 0.05 * float(error.mean())
     with path.open("xb") as handle:
         np.savez_compressed(handle, weights=weights, bias=np.asarray(bias, dtype=np.float32), version=np.asarray(1))
@@ -70,7 +80,11 @@ class LinearWake:
         with np.load(path, allow_pickle=False) as model:
             self.weights = model["weights"].astype(np.float32)
             self.bias = float(model["bias"])
-            if self.weights.shape != (DIMENSIONS,) or not np.isfinite(self.weights).all() or not math.isfinite(self.bias):
+            if (
+                self.weights.shape != (DIMENSIONS,)
+                or not np.isfinite(self.weights).all()
+                or not math.isfinite(self.bias)
+            ):
                 raise ValueError("Invalid local wake classifier")
         self.frames: deque[bytes] = deque(maxlen=20)
 
@@ -85,4 +99,4 @@ class LinearWake:
             return {"wake": 0.0}
         features_value = features(np.frombuffer(b"".join(self.frames), dtype=np.int16))
         score = float(np.clip(features_value @ self.weights + self.bias, -30, 30))
-        return {"wake": 1/(1+math.exp(-score))}
+        return {"wake": 1 / (1 + math.exp(-score))}

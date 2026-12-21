@@ -1,4 +1,5 @@
 """Bounded, local hardware and capability discovery."""
+
 from __future__ import annotations
 
 import os
@@ -12,8 +13,8 @@ import psutil
 
 from . import config
 
-GIB = 1024 ** 3
-MIB = 1024 ** 2
+GIB = 1024**3
+MIB = 1024**2
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,11 @@ def cpu_flags() -> tuple[str, ...]:
                 return tuple(sorted(set(value.split())))
     except OSError:
         pass
-    features = command_output("sysctl", "-n", "machdep.cpu.features", "machdep.cpu.leaf7_features") if platform.system() == "Darwin" else ""
+    features = (
+        command_output("sysctl", "-n", "machdep.cpu.features", "machdep.cpu.leaf7_features")
+        if platform.system() == "Darwin"
+        else ""
+    )
     return tuple(sorted(set(features.lower().split())))
 
 
@@ -77,9 +82,11 @@ def detect_gpus() -> tuple[GPU, ...]:
         except ValueError:
             continue
     if platform.system() == "Linux":
-        vendors = {"0x1002": ("AMD", "ROCm support unverified"),
-                   "0x8086": ("Intel", "GPU acceleration unverified"),
-                   "0x10de": ("NVIDIA", "CUDA driver unverified")}
+        vendors = {
+            "0x1002": ("AMD", "ROCm support unverified"),
+            "0x8086": ("Intel", "GPU acceleration unverified"),
+            "0x10de": ("NVIDIA", "CUDA driver unverified"),
+        }
         for card in Path("/sys/class/drm").glob("card[0-9]*"):
             try:
                 device = card / "device"
@@ -125,9 +132,14 @@ def detect() -> Hardware:
     microphone, speaker = audio_devices()
     system = platform.system()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION")
-    session_type = os.environ.get("XDG_SESSION_TYPE") or ("wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else None)
-    can_open = bool((shutil.which("xdg-open") and session_type) if system == "Linux" else
-                    system == "Windows" or (system == "Darwin" and shutil.which("open")))
+    session_type = os.environ.get("XDG_SESSION_TYPE") or (
+        "wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else None
+    )
+    can_open = bool(
+        (shutil.which("xdg-open") and session_type)
+        if system == "Linux"
+        else system == "Windows" or (system == "Darwin" and shutil.which("open"))
+    )
     os_version = platform.platform()
     if system == "Linux":
         try:
@@ -136,10 +148,23 @@ def detect() -> Hardware:
         except OSError:
             pass
     return Hardware(
-        system, os_version, platform.machine(), platform.python_version(),
-        psutil.cpu_count() or 1, psutil.cpu_count(logical=False), cpu_flags(), memory.total,
-        memory.available, free_disk(config.DATA_DIR), free_disk(model_directory()), detect_gpus(),
-        microphone, speaker, desktop, session_type, can_open,
+        system,
+        os_version,
+        platform.machine(),
+        platform.python_version(),
+        psutil.cpu_count() or 1,
+        psutil.cpu_count(logical=False),
+        cpu_flags(),
+        memory.total,
+        memory.available,
+        free_disk(config.DATA_DIR),
+        free_disk(model_directory()),
+        detect_gpus(),
+        microphone,
+        speaker,
+        desktop,
+        session_type,
+        can_open,
     )
 
 

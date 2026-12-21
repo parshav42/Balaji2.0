@@ -1,4 +1,5 @@
 """Admit complete messages and retrieved passages into an estimated token budget."""
+
 from __future__ import annotations
 
 import json
@@ -41,8 +42,9 @@ def _complete_group(group: list[dict]) -> bool:
     return pending == 0
 
 
-def prepare_context(messages: list[dict], tools: list[dict], excerpts: list[dict],
-                    context_length: int, response_tokens: int) -> Context:
+def prepare_context(
+    messages: list[dict], tools: list[dict], excerpts: list[dict], context_length: int, response_tokens: int
+) -> Context:
     limit = context_length - response_tokens - 12
     tool_cost = estimate_tokens(tools) + 12 if tools else 0
     system = [dict(message) for message in messages if message.get("role") == "system"]
@@ -61,7 +63,9 @@ def prepare_context(messages: list[dict], tools: list[dict], excerpts: list[dict
         raise ContextOverflow("The current tool-call sequence is incomplete. Start a new request.")
     required = message_tokens(system + current) + tool_cost
     if required > limit:
-        raise ContextOverflow("The current request, instructions or tool results exceed the context budget. Ask a shorter question or select a larger context.")
+        raise ContextOverflow(
+            "The current request, instructions or tool results exceed the context budget. Ask a shorter question or select a larger context."
+        )
 
     # Retrieved references take precedence over optional older conversation turns.
     included = 0
@@ -84,7 +88,7 @@ def prepare_context(messages: list[dict], tools: list[dict], excerpts: list[dict
                     break
                 if len(text) <= 80:
                     break
-                text = text[:max(80, len(text) // 2)]
+                text = text[: max(80, len(text) // 2)]
                 passage = label + text + " […]"
 
     kept: list[list[dict]] = []

@@ -1,4 +1,3 @@
-
 import pytest
 
 from balaji.capabilities import load, scopedfs
@@ -19,9 +18,13 @@ def test_scoped_files_and_symlink_rejection(tmp_path):
     load()
     caller = state.local_caller("files")
     approve = lambda *_: True
-    denied = dispatcher.invoke("files__create_file", {"path": str(target), "content": "hello"}, caller, approval=lambda *_: False)
+    denied = dispatcher.invoke(
+        "files__create_file", {"path": str(target), "content": "hello"}, caller, approval=lambda *_: False
+    )
     assert not denied.ok and not target.exists()
-    result = dispatcher.invoke("files__create_file", {"path": str(target), "content": "hello"}, caller, approval=approve)
+    result = dispatcher.invoke(
+        "files__create_file", {"path": str(target), "content": "hello"}, caller, approval=approve
+    )
     assert result.ok and result.verification == "verified" and target.read_text() == "hello"
     with pytest.raises((OSError, RuntimeError)):
         scopedfs.read_bytes(str(root / "link.txt"))
@@ -30,11 +33,15 @@ def test_scoped_files_and_symlink_rejection(tmp_path):
     with pytest.raises(RuntimeError):
         scopedfs.read_bytes(str(root / ".." / "private.txt"))
     moved = root / "moved.txt"
-    result = dispatcher.invoke("files__move_file", {"source": str(target), "destination": str(moved)}, caller, approval=approve)
+    result = dispatcher.invoke(
+        "files__move_file", {"source": str(target), "destination": str(moved)}, caller, approval=approve
+    )
     assert result.ok and result.verification == "verified" and moved.read_text() == "hello" and not target.exists()
     found = scopedfs.search({"query": "moved"}, Cancellation())
     assert found.data == {"paths": [str(moved)]}
-    assert not dispatcher.invoke("files__create_file", {"path": str(moved), "content": "overwrite"}, caller, approval=approve).ok
+    assert not dispatcher.invoke(
+        "files__create_file", {"path": str(moved), "content": "overwrite"}, caller, approval=approve
+    ).ok
     assert moved.read_text() == "hello"
 
 

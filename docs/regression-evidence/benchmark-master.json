@@ -1,0 +1,17 @@
+{
+  "physical_ram_mib": 3694.33,
+  "available_ram_mib": 1143.26,
+  "core_initial_rss_mib": 37.0,
+  "core_warm_rss_mib": 48.72,
+  "deterministic": {
+    "median_ms": 44.34,
+    "p95_ms": 48.727
+  },
+  "synthetic_speech_process_cancel_ms": 14.483,
+  "offscreen_orb_activation": {
+    "median_ms": 0.101,
+    "p95_ms": 0.229
+  },
+  "core_plus_offscreen_qt_rss_mib": 82.61,
+  "offscreen_animation_ticks_per_second": 31
+}

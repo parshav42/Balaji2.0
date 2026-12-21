@@ -1,4 +1,5 @@
 """Descriptor-relative filesystem operations confined to explicitly approved roots."""
+
 from __future__ import annotations
 
 import ctypes
@@ -21,15 +22,21 @@ SENSITIVE = {".ssh", ".gnupg", ".aws", ".azure", ".kube", ".config", ".local", "
 
 
 def sensitive(path: Path) -> bool:
-    return any(part.casefold() in SENSITIVE or part.casefold().startswith((".env.", "id_rsa", "id_ed25519"))
-               or Path(part).suffix.casefold() in {".pem", ".key", ".p12", ".kdbx"} for part in path.parts)
+    return any(
+        part.casefold() in SENSITIVE
+        or part.casefold().startswith((".env.", "id_rsa", "id_ed25519"))
+        or Path(part).suffix.casefold() in {".pem", ".key", ".p12", ".kdbx"}
+        for part in path.parts
+    )
 
 
 def approve_root(value: str) -> str:
     root = Path(value).expanduser().resolve(strict=True)
     if not root.is_dir() or root in {Path("/"), Path.home(), Path("/home"), Path("/tmp")} or sensitive(root):
         raise ValueError("Choose a specific non-sensitive directory rather than a whole home or system root.")
-    if any(root.is_relative_to(Path(path)) for path in ("/etc", "/proc", "/sys", "/dev", "/run", "/root", "/usr", "/var")):
+    if any(
+        root.is_relative_to(Path(path)) for path in ("/etc", "/proc", "/sys", "/dev", "/run", "/root", "/usr", "/var")
+    ):
         raise ValueError("System directories cannot be approved.")
     settings = config.load_settings()
     if str(root) not in settings.file_roots:
@@ -43,10 +50,18 @@ def scoped(value: str) -> tuple[Path, tuple[str, ...]]:
     if not path.is_absolute() or ".." in path.parts or sensitive(path):
         raise ToolError("filesystem_scope_denied", "denied")
     protected = ("/etc", "/proc", "/sys", "/dev", "/run", "/root", "/usr", "/var")
-    roots = sorted((Path(root) for root in config.load_settings().file_roots), key=lambda root: len(root.parts), reverse=True)
-    roots = [root for root in roots if root.is_absolute() and ".." not in root.parts and not sensitive(root)
-             and root not in {Path("/"), Path.home(), Path("/home"), Path("/tmp")}
-             and not any(root.is_relative_to(Path(directory)) for directory in protected)]
+    roots = sorted(
+        (Path(root) for root in config.load_settings().file_roots), key=lambda root: len(root.parts), reverse=True
+    )
+    roots = [
+        root
+        for root in roots
+        if root.is_absolute()
+        and ".." not in root.parts
+        and not sensitive(root)
+        and root not in {Path("/"), Path.home(), Path("/home"), Path("/tmp")}
+        and not any(root.is_relative_to(Path(directory)) for directory in protected)
+    ]
     for root in roots:
         if path.is_relative_to(root):
             return root, path.relative_to(root).parts
@@ -133,7 +148,13 @@ def search(args: dict, cancel: Cancellation) -> Outcome:
     roots = [args["directory"]] if args.get("directory") else config.load_settings().file_roots
     for root in roots:
         for path in scan(root, cancel):
-            if query in path.name.casefold():
+            if args.get("extension") and path.suffix.casefold() != "." + args["extension"]:
+                continue
+            if (
+                (args.get("all_terms") and all(term in path.name.casefold() for term in query.split()))
+                or query in path.name.casefold()
+                or (" " in query and query in path.name.casefold().replace("-", " ").replace("_", " "))
+            ):
                 matches.append(str(path))
                 if len(matches) >= 30:
                     break
@@ -195,7 +216,12 @@ def verify_dir(args: dict, result: Outcome, cancel: Cancellation) -> bool:
 
 
 def schema(properties: dict, required: list[str] | None = None) -> dict:
-    return {"type": "object", "properties": properties, "required": required if required is not None else list(properties), "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required if required is not None else list(properties),
+        "additionalProperties": False,
+    }
 
 
 PATH = {"type": "string", "minLength": 1, "maxLength": 4096}
@@ -204,14 +230,62 @@ TEXT = {"type": "string", "maxLength": 12000}
 
 def register() -> None:
     for name, handler, fields, required, verifier, write, words in (
-        ("find_files", search, {"directory": PATH, "query": {"type": "string", "minLength": 1, "maxLength": 200}}, ["query"], None, False, ("find file", "search files", "resume")),
-        ("read_file", read, {"path": PATH}, None, lambda a, r, c: read_bytes(a["path"], 32768).decode() == (r.data or {}).get("text"), False, ("read file",)),
-        ("create_file", create, {"path": PATH, "content": TEXT}, None, lambda a, r, c: read_bytes(a["path"]) == a["content"].encode(), True, ("create file", "write file")),
+        (
+            "find_files",
+            search,
+            {
+                "directory": PATH,
+                "all_terms": {"type": "boolean"},
+                "extension": {"type": "string", "enum": ["pdf", "docx", "txt", "md"]},
+                "query": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
+            ["query"],
+            None,
+            False,
+            ("find file", "search files", "resume"),
+        ),
+        (
+            "read_file",
+            read,
+            {"path": PATH},
+            None,
+            lambda a, r, c: read_bytes(a["path"], 32768).decode() == (r.data or {}).get("text"),
+            False,
+            ("read file",),
+        ),
+        (
+            "create_file",
+            create,
+            {"path": PATH, "content": TEXT},
+            None,
+            lambda a, r, c: read_bytes(a["path"]) == a["content"].encode(),
+            True,
+            ("create file", "write file"),
+        ),
         ("create_folder", mkdir, {"path": PATH}, None, verify_dir, True, ("create folder", "directory")),
-        ("move_file", move, {"source": PATH, "destination": PATH}, None, verify_move, True, ("move file", "rename file")),
+        (
+            "move_file",
+            move,
+            {"source": PATH, "destination": PATH},
+            None,
+            verify_move,
+            True,
+            ("move file", "rename file"),
+        ),
     ):
-        register_native(namespace="files", name=name, description=name.replace("_", " ") + " within approved directories",
-                        version="1", input_schema=schema(fields, required), output_schema={"type": "object"},
-                        permission="filesystem.write" if write else "filesystem.read", handler=handler, verifier=verifier,
-                        read=not write, risk="MEDIUM" if write else "HIGH", side_effect="reversible" if write else "read",
-                        platforms=("linux",), capabilities=words)
+        register_native(
+            namespace="files",
+            name=name,
+            description=name.replace("_", " ") + " within approved directories",
+            version="1",
+            input_schema=schema(fields, required),
+            output_schema={"type": "object"},
+            permission="filesystem.write" if write else "filesystem.read",
+            handler=handler,
+            verifier=verifier,
+            read=not write,
+            risk="MEDIUM" if write else "HIGH",
+            side_effect="reversible" if write else "read",
+            platforms=("linux",),
+            capabilities=words,
+        )

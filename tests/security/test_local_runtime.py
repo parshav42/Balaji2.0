@@ -7,9 +7,17 @@ import pytest
 from balaji import config, local_http, runtime
 
 
-@pytest.mark.parametrize("url", ["https://localhost:11434", "http://192.0.2.1:11434",
-                                "http://localhost@evil.example", "http://user@localhost",
-                                "http://localhost:11434/sneaky", "http://localhost?x=1"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://localhost:11434",
+        "http://192.0.2.1:11434",
+        "http://localhost@evil.example",
+        "http://user@localhost",
+        "http://localhost:11434/sneaky",
+        "http://localhost?x=1",
+    ],
+)
 def test_invalid_ollama_origin(monkeypatch, url):
     monkeypatch.setattr(config, "OLLAMA_URL", url)
     with pytest.raises(ValueError):
@@ -56,14 +64,16 @@ def test_runtime_only_accepts_verified_local_model(monkeypatch):
     from balaji.model_registry import catalog
 
     spec = catalog().models[0]
-    monkeypatch.setattr(runtime, "installed_models", lambda: [
-        runtime.InstalledModel(spec.name, spec.download_bytes, "wrong")
-    ])
+    monkeypatch.setattr(
+        runtime, "installed_models", lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, "wrong")]
+    )
     with pytest.raises(runtime.RuntimeErrorLocal, match="unexpected manifest"):
         runtime.require_local_model(spec.name)
-    monkeypatch.setattr(runtime, "installed_models", lambda: [
-        runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)
-    ])
+    monkeypatch.setattr(
+        runtime,
+        "installed_models",
+        lambda: [runtime.InstalledModel(spec.name, spec.download_bytes, spec.manifest_sha256)],
+    )
     assert runtime.require_local_model(spec.name).name == spec.name
     with pytest.raises(runtime.RuntimeErrorLocal, match="unavailable"):
         runtime.require_local_model("another-model")

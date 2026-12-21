@@ -7,9 +7,12 @@ from balaji.inference_types import ServiceUnavailable
 def test_status_and_saved_model(monkeypatch, capsys):
     def unavailable():
         raise runtime.RuntimeErrorLocal("Offline")
+
     monkeypatch.setattr(runtime, "installed_models", unavailable)
+
     def inference_unavailable():
         raise ServiceUnavailable("Offline")
+
     monkeypatch.setattr(inference, "installed_models", inference_unavailable)
     assert cli.main(["models", "select", "qwen3:1.7b"]) == 0
     assert config.load_settings().model == "qwen3:1.7b"

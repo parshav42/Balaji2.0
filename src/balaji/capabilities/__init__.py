@@ -1,4 +1,5 @@
 """Built-in capability extensions registered in the shared SDK inventory."""
+
 from threading import RLock
 
 _lock = RLock()

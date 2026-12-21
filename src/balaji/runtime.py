@@ -1,4 +1,5 @@
 """Local Ollama discovery, scoped model downloads and foreground process lifecycle."""
+
 from __future__ import annotations
 
 import json
@@ -23,8 +24,7 @@ class RuntimeErrorLocal(RuntimeError):
 
 def _request(endpoint: str, payload: dict | None = None, timeout: float = 3):
     data = json.dumps(payload).encode() if payload is not None else None
-    req = request.Request(config.ollama_origin() + endpoint, data=data,
-                          headers={"Content-Type": "application/json"})
+    req = request.Request(config.ollama_origin() + endpoint, data=data, headers={"Content-Type": "application/json"})
     return open_local(req, timeout=timeout)
 
 
@@ -79,12 +79,19 @@ def ollama_session(settings: config.Settings) -> Iterator[bool]:
         yield False
         return
     env = os.environ.copy()
-    env.update(OLLAMA_HOST=config.ollama_origin(), OLLAMA_NO_CLOUD="1", OLLAMA_KEEP_ALIVE="0",
-               OLLAMA_MAX_LOADED_MODELS="1", OLLAMA_NUM_PARALLEL="1", OLLAMA_MAX_QUEUE="1")
+    env.update(
+        OLLAMA_HOST=config.ollama_origin(),
+        OLLAMA_NO_CLOUD="1",
+        OLLAMA_KEEP_ALIVE="0",
+        OLLAMA_MAX_LOADED_MODELS="1",
+        OLLAMA_NUM_PARALLEL="1",
+        OLLAMA_MAX_QUEUE="1",
+    )
     env.pop("OLLAMA_API_KEY", None)
     try:
-        process = subprocess.Popen([binary, "serve"], env=env, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        process = subprocess.Popen(
+            [binary, "serve"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL
+        )
     except OSError as exc:
         raise RuntimeErrorLocal("Could not launch Ollama. Run balaji doctor.") from exc
     try:
@@ -108,8 +115,9 @@ def ollama_session(settings: config.Settings) -> Iterator[bool]:
 
 
 def model_verified(spec: ModelSpec, models: list[InstalledModel]) -> bool:
-    return any(item.name == spec.name and item.digest.removeprefix("sha256:") == spec.manifest_sha256
-               for item in models)
+    return any(
+        item.name == spec.name and item.digest.removeprefix("sha256:") == spec.manifest_sha256 for item in models
+    )
 
 
 def pull_model(spec: ModelSpec, progress: Callable[[str], None]) -> None:

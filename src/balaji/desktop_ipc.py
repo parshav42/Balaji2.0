@@ -1,4 +1,5 @@
 """Private Unix-domain command channel for one desktop assistant instance."""
+
 from __future__ import annotations
 
 import json

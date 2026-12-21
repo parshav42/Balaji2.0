@@ -1,0 +1,10 @@
+{"test": "actual_english_stt", "passed": true, "detail": {"expected": "what is the current time", "transcribed": "What is the current time?", "WER": 0.0, "audio_seconds": 2.1323125, "stt_seconds": 0.5664954469993972, "peak_app_tree_rss_bytes": 220725248}, "elapsed_ms": 631.39}
+{"test": "vad_silence", "passed": true, "detail": {"selected_bytes": 53760, "frame_bytes": 2560}, "elapsed_ms": 3.37}
+{"test": "stream_microphone_device", "passed": true, "detail": {"frames": 15, "elapsed_seconds": 1.4803924880015984, "rms_min": 0.8578679968386745, "rms_max": 880.0481907081851, "raw_retained": false}, "elapsed_ms": 1480.41}
+{"test": "push_to_talk_record_device", "passed": true, "detail": {"samples": 88200, "rate": 44100, "channels": 2}, "elapsed_ms": 2151.37}
+{"test": "tts_piper", "passed": false, "detail": "VoiceSetupError: Piper voice files missing in /tmp/balaji-regression-KPq2B8/voice-home/voices. Download en_US-ljspeech-medium.", "elapsed_ms": 0.59}
+{"test": "actual_playback_process_interrupt", "passed": true, "detail": {"state": ["Cancelled: Generation cancelled. You can ask another question."], "interrupt_ms": 15.132601000004797, "children": 0}, "elapsed_ms": 421.93}
+{"test": "invalid_mic_error", "passed": true, "detail": "Microphone stream closed.", "elapsed_ms": 6.25}
+{"test": "voice_muted", "passed": true, "detail": {"state": "muted", "answer": "Microphone muted."}, "elapsed_ms": 0.02}
+{"test": "wake_without_configured_model", "passed": false, "detail": {"state": "error", "answer": "Configure a trained local wake-word ONNX or NPZ model first."}, "elapsed_ms": 0.11}
+{"test": "hindi_model", "passed": false, "detail": "Select a multilingual Whisper model for Hindi, Marathi or auto detection.", "elapsed_ms": 3.75}

@@ -1,4 +1,5 @@
 """Owner-only local API token and same-origin browser credential exchange."""
+
 from __future__ import annotations
 
 import hashlib
@@ -39,7 +40,12 @@ def token() -> str:
         fd = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "r") as handle:
             info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or info.st_mode & 0o077:
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid()
+                or info.st_nlink != 1
+                or info.st_mode & 0o077
+            ):
                 raise ValueError("Local API token must be a private owner-only regular file.")
             value = handle.read(100).strip()
         if re.fullmatch(r"[A-Za-z0-9_-]{43}", value):
@@ -63,5 +69,10 @@ def authorized(header: str | None, cookie: str | None) -> bool:
     if not required():
         return True
     secret = token()
-    return bool(header and header.startswith("Bearer ") and matches(header[7:], secret)
-                or cookie and matches(cookie, cookie_value(secret)))
+    return bool(
+        header
+        and header.startswith("Bearer ")
+        and matches(header[7:], secret)
+        or cookie
+        and matches(cookie, cookie_value(secret))
+    )

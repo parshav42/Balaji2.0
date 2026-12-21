@@ -1,0 +1,56 @@
+time	What is the current time?
+time	Tell me the local time.
+time	What time is it?
+time	What's the time?
+time	Check the time.
+time	Tell me the time.
+system	How much RAM is available?
+system	Show my free memory.
+system	Check disk usage.
+system	Check battery status.
+system	Check CPU usage.
+system	How much memory do I have left?
+tasks	Show my pending tasks.
+tasks	List my tasks.
+tasks	What are my tasks?
+task	Add a task to buy milk.
+task	Create a task to review the Python program.
+task	Add a task to call the office in Pune.
+remember	Remember that my favorite color is green.
+remember	Remember that my train leaves at seven.
+remember	Remember that the meeting is on Monday.
+recall	Recall my favorite color.
+recall	What do you remember about my train?
+recall	Show my saved memories.
+reminder	Remind me in two minutes to study.
+reminder	Remind me in ten minutes to call Mumbai.
+reminder	Remind me in five minutes to check the build.
+reminder	Remind me tomorrow at nine to pay the electricity bill.
+app	Open VS Code.
+app	Launch Visual Studio Code.
+app	Start my code editor.
+app	Open Firefox.
+folder	Open my documents folder.
+find	Find a PDF file.
+find	Find the PDF about machine learning.
+find	Look for a document named invoice.
+find	Find the file named report dot text.
+summary	Summarize the document.
+summary	Give me a summary of that file.
+save	Create a text file containing that summary.
+excel	Create an Excel file containing five daily tasks.
+draft	Prepare an email thanking Priya for the project update.
+title	Read the website title.
+cancel	Stop.
+cancel	Cancel the current task.
+cancel	Stop the current task.
+chat	What is the difference between Python and JavaScript?
+chat	Explain how to install a package in a virtual environment on Linux.
+chat	How does a database index work?
+chat	What is the date of the next cricket match in Bengaluru?
+chat	Convert twenty five thousand rupees to dollars.
+chat	What is the capital of India?
+chat	What is a Git repository?
+ambiguous	Open it.
+ambiguous	Delete that.
+ambiguous	Send it to him.

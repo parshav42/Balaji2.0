@@ -1,4 +1,5 @@
 """Evaluate a user-trained ONNX or NPZ model on labeled held-out 16 kHz PCM WAV clips."""
+
 from __future__ import annotations
 
 import argparse
@@ -39,8 +40,16 @@ def main() -> None:
             counts["false_activations"] += int(label == "negative" and detected)
     if not counts["positive"] or not counts["negative"]:
         raise ValueError("Both classes must be represented in evaluation")
-    print(json.dumps({**counts, "missed_clip_rate": counts["missed"] / counts["positive"],
-                      "false_activation_clip_rate": counts["false_activations"] / counts["negative"]}, indent=2))
+    print(
+        json.dumps(
+            {
+                **counts,
+                "missed_clip_rate": counts["missed"] / counts["positive"],
+                "false_activation_clip_rate": counts["false_activations"] / counts["negative"],
+            },
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

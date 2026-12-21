@@ -1,4 +1,5 @@
 """Ollama provider adapter and compatibility functions for older Python callers."""
+
 from __future__ import annotations
 
 import json
@@ -37,8 +38,11 @@ def _message(value: object) -> dict:
         raise InvalidResponse("Ollama returned invalid tool calls.")
     for call in calls:
         function = call.get("function") if isinstance(call, dict) else None
-        if (not isinstance(function, dict) or not isinstance(function.get("name"), str)
-                or not isinstance(function.get("arguments"), (dict, str))):
+        if (
+            not isinstance(function, dict)
+            or not isinstance(function.get("name"), str)
+            or not isinstance(function.get("arguments"), (dict, str))
+        ):
             raise InvalidResponse("Ollama returned an invalid structured tool call.")
     return value
 
@@ -52,8 +56,13 @@ def _stats(chunk: dict) -> GenerationStats:
         value = number(key)
         return value / 1e9 if value is not None else None
 
-    return GenerationStats(seconds("load_duration"), number("prompt_eval_count"), number("eval_count"),
-                           seconds("eval_duration"), seconds("total_duration"))
+    return GenerationStats(
+        seconds("load_duration"),
+        number("prompt_eval_count"),
+        number("eval_count"),
+        seconds("eval_duration"),
+        seconds("total_duration"),
+    )
 
 
 class OllamaProvider:
@@ -78,20 +87,29 @@ class OllamaProvider:
             models = payload["models"]
             if not isinstance(models, list):
                 raise TypeError("invalid resident list")
-            return [ResidentModel(item.get("name") or item["model"], item.get("digest", ""),
-                                  max(0, int(item["size"])), max(0, int(item.get("size_vram", 0))),
-                                  int(item["context_length"]) if item.get("context_length") else None)
-                    for item in models]
+            return [
+                ResidentModel(
+                    item.get("name") or item["model"],
+                    item.get("digest", ""),
+                    max(0, int(item["size"])),
+                    max(0, int(item.get("size_vram", 0))),
+                    int(item["context_length"]) if item.get("context_length") else None,
+                )
+                for item in models
+            ]
         except (ValueError, TypeError, AttributeError, KeyError) as exc:
             raise InvalidResponse("Ollama returned an invalid running model list.") from exc
 
     def stream(self, request: GenerationRequest, cancel: Cancellation) -> Generator[GenerationEvent, None, None]:
         config.validate_model_name(request.model)
+        options = {"temperature": 0.2, "num_ctx": request.context_length, "num_predict": request.output_tokens}
+        if request.threads is not None:
+            options["num_thread"] = request.threads
         payload = {
             "model": request.model,
             "messages": request.messages,
             "stream": True,
-            "options": {"temperature": 0.2, "num_ctx": request.context_length, "num_predict": request.output_tokens},
+            "options": options,
         }
         # Qwen3 permits disabling reasoning; reasoning from any other model remains hidden.
         if request.model.startswith("qwen3:"):
@@ -133,7 +151,9 @@ class OllamaProvider:
                     yield GenerationEvent(message=message)
                 if chunk["done"]:
                     if chunk.get("done_reason") == "length":
-                        raise InvalidResponse("The response reached its token limit before completion. Ask for a shorter reply.")
+                        raise InvalidResponse(
+                            "The response reached its token limit before completion. Ask for a shorter reply."
+                        )
                     yield GenerationEvent(done=True, stats=_stats(chunk))
                     return
 
@@ -154,8 +174,11 @@ class OllamaProvider:
         result = ollama_transport.json_response("/api/embed", payload, cancel, self.timeouts)
         try:
             vector = result["embeddings"][0]
-            if not isinstance(vector, list) or not vector or not all(
-                    isinstance(value, (float, int)) and math.isfinite(value) for value in vector):
+            if (
+                not isinstance(vector, list)
+                or not vector
+                or not all(isinstance(value, (float, int)) and math.isfinite(value) for value in vector)
+            ):
                 raise ValueError("invalid vector")
             return [float(value) for value in vector]
         except (ValueError, TypeError, IndexError, KeyError) as exc:

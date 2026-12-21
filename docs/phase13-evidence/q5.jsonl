@@ -1,0 +1,56 @@
+{"i": 0, "intent": "time", "expected": "What is the current time?", "actual": "What is the current time?", "noise": false, "ms": 783.89, "rss": 137433088}
+{"i": 1, "intent": "time", "expected": "Tell me the local time.", "actual": "Tell me the local time.", "noise": false, "ms": 660.11, "rss": 137375744}
+{"i": 2, "intent": "time", "expected": "What time is it?", "actual": "What time is it?", "noise": false, "ms": 646.74, "rss": 137388032}
+{"i": 3, "intent": "time", "expected": "What's the time?", "actual": "What's the time?", "noise": false, "ms": 684.9, "rss": 137297920}
+{"i": 4, "intent": "time", "expected": "Check the time.", "actual": "check the time.", "noise": false, "ms": 635.47, "rss": 137367552}
+{"i": 5, "intent": "time", "expected": "Tell me the time.", "actual": "Tell Me the Time.", "noise": true, "ms": 646.74, "rss": 137527296}
+{"i": 6, "intent": "system", "expected": "How much RAM is available?", "actual": "How much RAM is available?", "noise": false, "ms": 710.36, "rss": 137519104}
+{"i": 7, "intent": "system", "expected": "Show my free memory.", "actual": "Show my free memory.", "noise": false, "ms": 636.24, "rss": 137625600}
+{"i": 8, "intent": "system", "expected": "Check disk usage.", "actual": "Check Disk usage.", "noise": false, "ms": 671.42, "rss": 137383936}
+{"i": 9, "intent": "system", "expected": "Check battery status.", "actual": "Check battery status.", "noise": false, "ms": 671.72, "rss": 137416704}
+{"i": 10, "intent": "system", "expected": "Check CPU usage.", "actual": "check CPU usage.", "noise": false, "ms": 671.75, "rss": 137584640}
+{"i": 11, "intent": "system", "expected": "How much memory do I have left?", "actual": "How much memory do I have left?", "noise": true, "ms": 722.49, "rss": 137392128}
+{"i": 12, "intent": "tasks", "expected": "Show my pending tasks.", "actual": "Show my pending tasks.", "noise": false, "ms": 672.13, "rss": 137539584}
+{"i": 13, "intent": "tasks", "expected": "List my tasks.", "actual": "list my tasks.", "noise": false, "ms": 671.79, "rss": 137441280}
+{"i": 14, "intent": "tasks", "expected": "What are my tasks?", "actual": "What are my tasks?", "noise": false, "ms": 684.5, "rss": 137375744}
+{"i": 15, "intent": "task", "expected": "Add a task to buy milk.", "actual": "Add a test to buy milk.", "noise": false, "ms": 936.78, "rss": 137449472}
+{"i": 16, "intent": "task", "expected": "Create a task to review the Python program.", "actual": "Create a task to review the Python program.", "noise": false, "ms": 1153.36, "rss": 137601024}
+{"i": 17, "intent": "task", "expected": "Add a task to call the office in Pune.", "actual": "at a task to call the office in Pooner.", "noise": true, "ms": 820.13, "rss": 137535488}
+{"i": 18, "intent": "remember", "expected": "Remember that my favorite color is green.", "actual": "Remember that my favorite color is green.", "noise": false, "ms": 733.91, "rss": 137482240}
+{"i": 19, "intent": "remember", "expected": "Remember that my train leaves at seven.", "actual": "Remember that my train leads at seven.", "noise": false, "ms": 785.19, "rss": 137539584}
+{"i": 20, "intent": "remember", "expected": "Remember that the meeting is on Monday.", "actual": "remember that the meeting is on Monday.", "noise": false, "ms": 696.05, "rss": 137396224}
+{"i": 21, "intent": "recall", "expected": "Recall my favorite color.", "actual": "Recall my favorite color.", "noise": false, "ms": 837.82, "rss": 137408512}
+{"i": 22, "intent": "recall", "expected": "What do you remember about my train?", "actual": "What do you remember about my train?", "noise": false, "ms": 1099.39, "rss": 137523200}
+{"i": 23, "intent": "recall", "expected": "Show my saved memories.", "actual": "Show my saved memories.", "noise": true, "ms": 896.87, "rss": 137506816}
+{"i": 24, "intent": "reminder", "expected": "Remind me in two minutes to study.", "actual": "remind me in two minutes to study.", "noise": false, "ms": 734.03, "rss": 137543680}
+{"i": 25, "intent": "reminder", "expected": "Remind me in ten minutes to call Mumbai.", "actual": "Remind me in 10 minutes to call them by.", "noise": false, "ms": 981.16, "rss": 137576448}
+{"i": 26, "intent": "reminder", "expected": "Remind me in five minutes to check the build.", "actual": "Remind me in five minutes to check the build.", "noise": false, "ms": 945.07, "rss": 137748480}
+{"i": 27, "intent": "reminder", "expected": "Remind me tomorrow at nine to pay the electricity bill.", "actual": "Remind me tomorrow at 9 to pay the electricity bill.", "noise": false, "ms": 1034.1, "rss": 137646080}
+{"i": 28, "intent": "app", "expected": "Open VS Code.", "actual": "Open VS Code.", "noise": false, "ms": 795.92, "rss": 137412608}
+{"i": 29, "intent": "app", "expected": "Launch Visual Studio Code.", "actual": "Long Traditional Studio Code.", "noise": true, "ms": 949.78, "rss": 137465856}
+{"i": 30, "intent": "app", "expected": "Start my code editor.", "actual": "Start my code editor.", "noise": false, "ms": 936.59, "rss": 137408512}
+{"i": 31, "intent": "app", "expected": "Open Firefox.", "actual": "Open Firefox.", "noise": false, "ms": 907.11, "rss": 137424896}
+{"i": 32, "intent": "folder", "expected": "Open my documents folder.", "actual": "Open my documents folder.", "noise": false, "ms": 822.63, "rss": 137547776}
+{"i": 33, "intent": "find", "expected": "Find a PDF file.", "actual": "Find a PDF file.", "noise": false, "ms": 684.29, "rss": 137555968}
+{"i": 34, "intent": "find", "expected": "Find the PDF about machine learning.", "actual": "Find the PDF about machine learning.", "noise": false, "ms": 759.34, "rss": 137756672}
+{"i": 35, "intent": "find", "expected": "Look for a document named invoice.", "actual": "look for a document named invoice.", "noise": true, "ms": 721.43, "rss": 137568256}
+{"i": 36, "intent": "find", "expected": "Find the file named report dot text.", "actual": "find the file named report.text.", "noise": false, "ms": 1125.21, "rss": 137555968}
+{"i": 37, "intent": "summary", "expected": "Summarize the document.", "actual": "summarize the document.", "noise": false, "ms": 945.04, "rss": 137478144}
+{"i": 38, "intent": "summary", "expected": "Give me a summary of that file.", "actual": "give me a summary of that file.", "noise": false, "ms": 774.15, "rss": 137670656}
+{"i": 39, "intent": "save", "expected": "Create a text file containing that summary.", "actual": "create a text file containing that summary.", "noise": false, "ms": 723.51, "rss": 137625600}
+{"i": 40, "intent": "excel", "expected": "Create an Excel file containing five daily tasks.", "actual": "Create an Excel file containing five daily tasks.", "noise": false, "ms": 734.12, "rss": 137613312}
+{"i": 41, "intent": "draft", "expected": "Prepare an email thanking Priya for the project update.", "actual": "Prepare an email, thanking Prior for the project update.", "noise": true, "ms": 796.8, "rss": 137678848}
+{"i": 42, "intent": "title", "expected": "Read the website title.", "actual": "Read the website title.", "noise": false, "ms": 660.39, "rss": 137379840}
+{"i": 43, "intent": "cancel", "expected": "Stop.", "actual": "Stop.", "noise": false, "ms": 636.01, "rss": 137318400}
+{"i": 44, "intent": "cancel", "expected": "Cancel the current task.", "actual": "Cancel the current task.", "noise": false, "ms": 709.71, "rss": 137596928}
+{"i": 45, "intent": "cancel", "expected": "Stop the current task.", "actual": "Stop the current task.", "noise": false, "ms": 709.78, "rss": 137474048}
+{"i": 46, "intent": "chat", "expected": "What is the difference between Python and JavaScript?", "actual": "What is the difference between Python and JavaScript?", "noise": false, "ms": 808.2, "rss": 137768960}
+{"i": 47, "intent": "chat", "expected": "Explain how to install a package in a virtual environment on Linux.", "actual": "Explain how to install a package in a virtual environment on Linux.", "noise": true, "ms": 770.17, "rss": 137764864}
+{"i": 48, "intent": "chat", "expected": "How does a database index work?", "actual": "How does a database index work?", "noise": false, "ms": 672.88, "rss": 137592832}
+{"i": 49, "intent": "chat", "expected": "What is the date of the next cricket match in Bengaluru?", "actual": "What is the date of the next Cricut Match in Bengaluru?", "noise": false, "ms": 785.1, "rss": 137699328}
+{"i": 50, "intent": "chat", "expected": "Convert twenty five thousand rupees to dollars.", "actual": "convert to 25,000 rupees to dollars.", "noise": false, "ms": 721.1, "rss": 137580544}
+{"i": 51, "intent": "chat", "expected": "What is the capital of India?", "actual": "What is the capital of India?", "noise": false, "ms": 759.08, "rss": 137580544}
+{"i": 52, "intent": "chat", "expected": "What is a Git repository?", "actual": "What is a Git repository?", "noise": false, "ms": 710.19, "rss": 137560064}
+{"i": 53, "intent": "ambiguous", "expected": "Open it.", "actual": "Open it.", "noise": true, "ms": 927.34, "rss": 137404416}
+{"i": 54, "intent": "ambiguous", "expected": "Delete that.", "actual": "delete that.", "noise": false, "ms": 751.49, "rss": 137441280}
+{"i": 55, "intent": "ambiguous", "expected": "Send it to him.", "actual": "Send it to him.", "noise": false, "ms": 721.61, "rss": 137478144}

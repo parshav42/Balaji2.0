@@ -1,4 +1,5 @@
 """Operator-approved exact server registration and credential references."""
+
 from __future__ import annotations
 
 import hashlib
@@ -46,7 +47,11 @@ def validated_options(server_id: str, options: dict) -> dict:
         if not isinstance(raw, str) or not Path(raw).is_absolute() or not isinstance(args, list):
             raise ValueError("Supply an absolute executable and structured arguments.")
         path = Path(os.path.abspath(raw))  # Preserve virtualenv executable paths.
-        if not path.is_file() or not os.access(path, os.X_OK) or not all(isinstance(a, str) and "\0" not in a for a in args):
+        if (
+            not path.is_file()
+            or not os.access(path, os.X_OK)
+            or not all(isinstance(a, str) and "\0" not in a for a in args)
+        ):
             raise ValueError("The local executable or arguments are invalid.")
         return {"kind": "stdio", "command": str(path), "args": args}
     if kind == "remote":
@@ -54,8 +59,14 @@ def validated_options(server_id: str, options: dict) -> dict:
         if not isinstance(url, str):
             raise ValueError("Supply an approved HTTPS MCP endpoint.")
         parsed = urlsplit(url)
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-                or parsed.query or parsed.fragment):
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
             raise ValueError("An HTTPS endpoint without credentials, query or fragment is required.")
         _ = parsed.port
         return {"kind": "remote", "url": url}
@@ -65,7 +76,10 @@ def validated_options(server_id: str, options: dict) -> dict:
 def fingerprint(server_id: str, options: dict) -> str:
     files = []
     if options["kind"] == "stdio":
-        paths = [options["command"], *(arg for arg in options["args"] if Path(arg).is_absolute() and Path(arg).is_file())]
+        paths = [
+            options["command"],
+            *(arg for arg in options["args"] if Path(arg).is_absolute() and Path(arg).is_file()),
+        ]
         for path in paths:
             files.append([path, _file_digest(Path(path))])
     return digest([server_id, options, files])
@@ -77,8 +91,14 @@ def _registration(row: dict) -> Registration:
         current = fingerprint(row["id"], options)
     except OSError:
         current = "unavailable"
-    return Registration(row["id"], options["kind"], options, current, row["revision"],
-                        row["approved"] is not None and row["approved"] == current)
+    return Registration(
+        row["id"],
+        options["kind"],
+        options,
+        current,
+        row["revision"],
+        row["approved"] is not None and row["approved"] == current,
+    )
 
 
 def registrations() -> list[Registration]:
@@ -109,8 +129,12 @@ def secure_keyring():
     import keyring
 
     backend = keyring.get_keyring()
-    secure = ("keyring.backends.SecretService", "keyring.backends.kwallet",
-              "keyring.backends.macOS", "keyring.backends.Windows")
+    secure = (
+        "keyring.backends.SecretService",
+        "keyring.backends.kwallet",
+        "keyring.backends.macOS",
+        "keyring.backends.Windows",
+    )
     if not type(backend).__module__.startswith(secure):
         raise ToolError("secure_credential_store_unavailable", "denied")
     return backend
@@ -129,7 +153,9 @@ def save_token(registration: Registration, token: str) -> None:
 
 def get_token(registration: Registration) -> str:
     try:
-        token = secure_keyring().get_password("balaji-ai-mcp", digest([registration.fingerprint, registration.revision]))
+        token = secure_keyring().get_password(
+            "balaji-ai-mcp", digest([registration.fingerprint, registration.revision])
+        )
     except ToolError:
         raise
     except Exception as exc:

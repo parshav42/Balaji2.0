@@ -1,4 +1,5 @@
 """Local HTTP transport bypasses environment proxies and refuses redirects."""
+
 from urllib import error, request
 
 

@@ -4,6 +4,7 @@ The SDK's v1 stdio reader buffers complete lines without a size bound. This
 transport uses SDK JSON-RPC message types and adds a wire limit and shielded
 process-group cleanup.
 """
+
 from __future__ import annotations
 
 import os
@@ -24,9 +25,15 @@ MAX_WIRE_FRAME = 512 * 1024
 
 @asynccontextmanager
 async def bounded_stdio(command: str, args: list[str], env: dict, cwd: str) -> AsyncIterator[tuple]:
-    process = await anyio.open_process([command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      stderr=subprocess.DEVNULL, env=env, cwd=cwd,
-                                      start_new_session=os.name == "posix")
+    process = await anyio.open_process(
+        [command, *args],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        cwd=cwd,
+        start_new_session=os.name == "posix",
+    )
     read_sender, read_receiver = anyio.create_memory_object_stream[SessionMessage | Exception](0)
     write_sender, write_receiver = anyio.create_memory_object_stream[SessionMessage](0)
 

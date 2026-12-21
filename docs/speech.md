@@ -25,6 +25,8 @@ balaji voice
 
 `balaji web` includes browser voice conversations with silence detection and approval prompts. Raw recordings are processed in temporary directories and removed after use.
 
+For one-turn-at-a-time physical microphone testing with the full desktop capture, VAD, Whisper, routing and speech pipeline, run `balaji voice --debug` in a graphical-session terminal. Press Enter before each command and `q` to quit. Diagnostics print the selected input, live audio levels, transcription, confidence gate, tool arguments, execution result and spoken answer. Debug mode does not save raw audio; temporary capture files are removed after the turn. Explicit application launches and local time/system reads use deterministic routing without model planning. Existing application permissions and approval prompts still apply.
+
 ## Phase 6 hands-free mode
 
 Install optional voice and wake extras with `pip install '.[voice,wake]'`. Configure an existing multilingual whisper.cpp model with `BALAJI_WHISPER_MODEL`. Select `balaji voice-config --language en` (or `hi`, `mr`, `auto` with multilingual weights), `--microphone DEVICE`, `--voice VOICE_NAME`, and `--speed 1.0`. `balaji voice --listen-only` remains a direct microphone diagnostic. Use `balaji voice-config --wake-model /absolute/path/hey_balaji.onnx --phrase 'Hey Balaji' --wake on` only after training and evaluating the model. Then use `balaji voice --hands-free`. The capture loop uses bounded PCM16 16 kHz frames, adaptive amplitude-based VAD and silence cutoff. An opted-in headset mode `--barge-in-headset on` listens for the wake phrase during speech to stop playback and listen again. By default microphone capture pauses during TTS to prevent self-triggering. Manual cancellation remains available.

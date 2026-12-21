@@ -1,4 +1,5 @@
 """Provider-independent inference requests, results, errors and cancellation."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
@@ -119,6 +120,7 @@ class GenerationRequest:
     context_length: int = 2048
     output_tokens: int = 256
     keep_alive: str | None = "0s"
+    threads: int | None = None
 
 
 @dataclass(frozen=True)

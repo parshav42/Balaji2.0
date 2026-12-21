@@ -1,0 +1,7 @@
+# Existing browser review
+
+The reference manifest requests debugger, tabs, tabGroups, identity, identity.email, alarms and storage. Its background worker connects to loopback port 47821, provides a visible debugger indicator and schedules detachment after five seconds idle. The Python hello handler associates email and profile ID with a connection. This review could not establish cryptographic pairing with one consenting profile, authorization for every tab or protection against unintended session data access.
+
+No existing-profile bridge was installed or enabled. Reconsider only with explicit installation and pairing, strict origin and profile checks, a short-lived per-session grant for a user-selected tab, visible activity, revocation and negative tests for replay, cross-profile access, private tabs and disconnection. Exclude cookie access, credential handling, general script execution and unprotected debugging ports.
+
+Balaji keeps Playwright in a dedicated profile with origin approval, blocked service workers and blocked WebSockets. Network actions require online mode. Tests used loopback only. Opening Brave as an application is separate from browser control. No personal tabs were inspected. The browser test verifies hidden-control filtering, omitted form values, invalidation after reinspection, refusal and approved click. It cannot establish reliable challenge detection across arbitrary websites. Do not delegate authentication or payments.

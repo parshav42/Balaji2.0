@@ -1,4 +1,5 @@
 """One local inference policy for chat, streaming, tool calls and embeddings."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Generator
@@ -68,9 +69,15 @@ def health(cancel: Cancellation | None = None) -> bool:
 class Turn:
     """Retain model choice and the no-replay boundary across an agent's tool rounds."""
 
-    def __init__(self, cancel: Cancellation | None = None, *, provider: InferenceProvider | None = None,
-                 snapshot: Callable[[], hardware.Resources] | None = None,
-                 preferred: str | None = None, fallback_models: tuple[str, ...] | None = None) -> None:
+    def __init__(
+        self,
+        cancel: Cancellation | None = None,
+        *,
+        provider: InferenceProvider | None = None,
+        snapshot: Callable[[], hardware.Resources] | None = None,
+        preferred: str | None = None,
+        fallback_models: tuple[str, ...] | None = None,
+    ) -> None:
         self.cancel = cancel or Cancellation()
         self.provider = provider or get_provider()
         self.snapshot = snapshot or hardware.resources
@@ -100,15 +107,18 @@ class Turn:
         self.cancel.check()
         return installed, residents, snapshot
 
-    def _fallback(self, failure: InferenceError, messages: list[dict], tools: list[dict],
-                  excerpts: list[dict]) -> GenerationRequest | None:
+    def _fallback(
+        self, failure: InferenceError, messages: list[dict], tools: list[dict], excerpts: list[dict]
+    ) -> GenerationRequest | None:
         if self.started or self.fallback_used or not self.fallback_models:
             return None
         installed, residents, snapshot = self._available()
         preferred_spec = find_model(self.preferred)
         preferred_installed = next((model for model in installed if model.name == _normalized(self.preferred)), None)
-        preferred_size = preferred_spec.download_bytes if preferred_spec else (
-            preferred_installed.size if preferred_installed else 0
+        preferred_size = (
+            preferred_spec.download_bytes
+            if preferred_spec
+            else (preferred_installed.size if preferred_installed else 0)
         )
         candidates = []
         for name in self.fallback_models:
@@ -161,8 +171,9 @@ class Turn:
         if not complete or not has_answer:
             raise InvalidResponse("The local model did not return a complete answer or tool call. Try again.")
 
-    def stream(self, messages: list[dict], tools: list[dict] | None = None,
-               excerpts: list[dict] | None = None) -> Generator[dict, None, None]:
+    def stream(
+        self, messages: list[dict], tools: list[dict] | None = None, excerpts: list[dict] | None = None
+    ) -> Generator[dict, None, None]:
         schemas, passages = tools or [], excerpts or []
         try:
             with workload("generation", self.cancel):
@@ -182,8 +193,9 @@ class Turn:
             self.cancel.cancel()
             raise Cancelled() from exc
 
-    def generate(self, messages: list[dict], tools: list[dict] | None = None,
-                 excerpts: list[dict] | None = None) -> dict:
+    def generate(
+        self, messages: list[dict], tools: list[dict] | None = None, excerpts: list[dict] | None = None
+    ) -> dict:
         accumulator = MessageAccumulator()
         with closing(self.stream(messages, tools, excerpts)) as fragments:
             for fragment in fragments:
@@ -192,13 +204,23 @@ class Turn:
         return accumulator.result()
 
 
-def chat(messages: list[dict], tools: list[dict] | None = None, *, turn: Turn | None = None,
-         excerpts: list[dict] | None = None) -> dict:
+def chat(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    *,
+    turn: Turn | None = None,
+    excerpts: list[dict] | None = None,
+) -> dict:
     return (turn or Turn()).generate(messages, tools, excerpts)
 
 
-def chat_stream(messages: list[dict], tools: list[dict] | None = None, *, turn: Turn | None = None,
-                excerpts: list[dict] | None = None) -> Generator[dict, None, None]:
+def chat_stream(
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    *,
+    turn: Turn | None = None,
+    excerpts: list[dict] | None = None,
+) -> Generator[dict, None, None]:
     yield from (turn or Turn()).stream(messages, tools, excerpts)
 
 

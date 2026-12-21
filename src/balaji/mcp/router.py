@@ -1,4 +1,5 @@
 """Capability selection and extension contract for trusted providers."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -13,6 +14,7 @@ from .types import Caller, Outcome, Tool
 
 class CapabilityProvider(Protocol):
     """Future platform adapters register SDK tools with appropriate scopes."""
+
     kind: Literal["api", "browser", "accessibility", "vision", "platform"]
 
     def tools(self) -> list[Tool]: ...
@@ -31,8 +33,14 @@ def register_provider(provider: CapabilityProvider) -> list[Tool]:
     return registered
 
 
-def execute(capability: str, arguments: dict, caller: Caller, *, cancel: Cancellation | None = None,
-            approval: dispatcher.Approval | None = None) -> Outcome:
+def execute(
+    capability: str,
+    arguments: dict,
+    caller: Caller,
+    *,
+    cancel: Cancellation | None = None,
+    approval: dispatcher.Approval | None = None,
+) -> Outcome:
     """Choose an eligible native or approved MCP capability, then authorize its exact invocation."""
     from .types import ToolError, validate_arguments
 

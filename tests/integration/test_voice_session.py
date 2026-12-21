@@ -1,4 +1,5 @@
 from array import array
+from contextlib import contextmanager
 
 import pytest
 
@@ -35,3 +36,35 @@ def test_cancelled_capture():
     cancel.cancel()
     with pytest.raises(Cancelled):
         capture(iter([frame(1000)]), cancel, 5, 350)
+
+
+def test_silence_is_spoken_and_session_recovers(monkeypatch):
+    from balaji import voice_session
+
+    @contextmanager
+    def silent_microphone(_cancel):
+        yield iter([frame(0)] * 4)
+
+    replies = []
+    monkeypatch.setattr(voice_session, "microphone", silent_microphone)
+    session = VoiceSession(lambda _: None, lambda _: False)
+    monkeypatch.setattr(session, "speak", replies.append)
+    assert session.run() == "I couldn't understand. Please repeat."
+    assert replies == ["I couldn't understand. Please repeat."]
+    assert session.run("/time")
+
+
+def test_pipeline_failure_is_spoken(monkeypatch):
+    from balaji import voice_session
+
+    @contextmanager
+    def unavailable_microphone(_cancel):
+        raise RuntimeError("Microphone device is unavailable.")
+        yield
+
+    replies = []
+    monkeypatch.setattr(voice_session, "microphone", unavailable_microphone)
+    session = VoiceSession(lambda _: None, lambda _: False)
+    monkeypatch.setattr(session, "speak", replies.append)
+    assert session.run() == "Microphone device is unavailable."
+    assert replies == ["Microphone device is unavailable."]

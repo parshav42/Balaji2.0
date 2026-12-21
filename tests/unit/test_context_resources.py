@@ -13,8 +13,7 @@ def message(role, content, **extra):
     return {"role": role, "content": content, **extra}
 
 
-@pytest.mark.parametrize(("gib", "profile"), [(4, "4 GB"), (8, "8 GB"), (16, "16 GB"),
-                                              (32, "32 GB"), (64, "64 GB+")])
+@pytest.mark.parametrize(("gib", "profile"), [(4, "4 GB"), (8, "8 GB"), (16, "16 GB"), (32, "32 GB"), (64, "64 GB+")])
 def test_performance_profiles(gib, profile):
     assert profile_for(gib * hardware.GIB).name == profile
 
@@ -58,9 +57,10 @@ def test_context_preserves_required_instruction_current_call_and_result():
     current = message("user", "What did the tool return?")
     call = message("assistant", "", tool_calls=[{"function": {"name": "list_tasks", "arguments": {}}}])
     result = message("tool", "Task 7 completed", tool_name="list_tasks")
-    messages = [system, message("user", "old " * 500), message("assistant", "old reply"),
-                current, call, result]
-    prepared = prepare_context(messages, [], [{"citation": "report.txt chunk 1", "content": "Evidence " * 80}], 512, 128)
+    messages = [system, message("user", "old " * 500), message("assistant", "old reply"), current, call, result]
+    prepared = prepare_context(
+        messages, [], [{"citation": "report.txt chunk 1", "content": "Evidence " * 80}], 512, 128
+    )
     assert prepared.messages[0]["content"].startswith(system["content"])
     assert prepared.messages[-3:] == [current, call, result]
     assert prepared.omitted_history_messages == 2

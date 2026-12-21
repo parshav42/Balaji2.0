@@ -1,4 +1,5 @@
 """SQLite persistence for notes, tasks, conversations, approvals, and RAG chunks."""
+
 from __future__ import annotations
 
 import json
@@ -43,11 +44,17 @@ def connection() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with connection() as db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS application_workflows (
+          desktop_id TEXT PRIMARY KEY, entry_hash TEXT NOT NULL, task TEXT NOT NULL,
+          strategy TEXT NOT NULL, last_verified TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS notes (
           id INTEGER PRIMARY KEY AUTOINCREMENT, fact TEXT NOT NULL, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tasks (
           id INTEGER PRIMARY KEY AUTOINCREMENT, description TEXT NOT NULL,
           completed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS conversation_refs (
+          owner TEXT NOT NULL, session TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL,
+          expires REAL NOT NULL, PRIMARY KEY(owner,session,kind));
         CREATE TABLE IF NOT EXISTS messages (
           id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
           role TEXT NOT NULL CHECK(role IN ('user','assistant')),
@@ -133,61 +140,103 @@ def add_message(session: str, role: str, content: str) -> None:
     if role not in ("user", "assistant"):
         raise ValueError("Invalid conversation role")
     with connection() as db:
-        db.execute("INSERT INTO messages(session_id,role,content,created_at) VALUES(?,?,?,?)",
-                   (session, role, content, now()))
+        db.execute(
+            "INSERT INTO messages(session_id,role,content,created_at) VALUES(?,?,?,?)", (session, role, content, now())
+        )
 
 
 def add_turn(session: str, question: str, answer: str, pending: dict | None = None) -> None:
+    from .rag import sensitive_content
+
+    question = "[Sensitive content omitted]" if sensitive_content(question) else question
+    answer = "[Sensitive content omitted]" if sensitive_content(answer) else answer
     timestamp = now()
     with connection() as db:
-        db.executemany("INSERT INTO messages(session_id,role,content,created_at) VALUES(?,?,?,?)",
-                       [(session, "user", question, timestamp), (session, "assistant", answer, timestamp)])
+        db.executemany(
+            "INSERT INTO messages(session_id,role,content,created_at) VALUES(?,?,?,?)",
+            [(session, "user", question, timestamp), (session, "assistant", answer, timestamp)],
+        )
         if pending:
             insert_pending(db, session, pending, timestamp)
 
 
 def insert_pending(db: sqlite3.Connection, session: str, pending: dict, timestamp: str | None = None) -> None:
-    db.execute("INSERT INTO approvals(id,session_id,tool_name,arguments,created_at) VALUES(?,?,?,?,?)",
-               (pending["id"], session, pending["tool_name"], json.dumps(pending["arguments"]), timestamp or now()))
+    db.execute(
+        "INSERT INTO approvals(id,session_id,tool_name,arguments,created_at) VALUES(?,?,?,?,?)",
+        (pending["id"], session, pending["tool_name"], json.dumps(pending["arguments"]), timestamp or now()),
+    )
     if binding := pending.get("_binding"):
-        db.execute("""INSERT INTO mcp_approval_bindings
+        db.execute(
+            """INSERT INTO mcp_approval_bindings
                    (id,caller,tool_id,fingerprint,args_digest,scope,destination,policy_revision,expires,execution_id)
                    VALUES(?,?,?,?,?,?,?,?,?,?)""",
-                   (pending["id"], binding["caller"], binding["tool_id"], binding["fingerprint"],
-                    binding["args_digest"], binding["scope"], binding["destination"], binding["policy_revision"], binding["expires"], binding.get("execution_id")))
+            (
+                pending["id"],
+                binding["caller"],
+                binding["tool_id"],
+                binding["fingerprint"],
+                binding["args_digest"],
+                binding["scope"],
+                binding["destination"],
+                binding["policy_revision"],
+                binding["expires"],
+                binding.get("execution_id"),
+            ),
+        )
 
 
 def history(session: str, limit: int = 16) -> list[dict]:
     with connection() as db:
-        rows = db.execute("SELECT role,content FROM messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
-                          (session, limit)).fetchall()
-    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+        rows = db.execute(
+            "SELECT role,content FROM messages WHERE session_id=? ORDER BY id DESC LIMIT ?", (session, limit)
+        ).fetchall()
+    from .rag import sensitive_content
+
+    terms = config.load_settings().sensitive_content_terms
+    return [
+        {
+            "role": r["role"],
+            "content": "[Sensitive content omitted]" if sensitive_content(r["content"], terms) else r["content"],
+        }
+        for r in reversed(rows)
+    ]
 
 
 def clear_history(session: str) -> None:
     with connection() as db:
         db.execute("DELETE FROM messages WHERE session_id=?", (session,))
+        db.execute("DELETE FROM conversation_refs WHERE session=?", (session,))
 
 
 def add_note(fact: str, expires_at: float | None = None) -> int:
     normalized = " ".join(fact.casefold().split())
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
-        existing = db.execute("SELECT id FROM notes WHERE (normalized=? OR (normalized IS NULL AND lower(trim(fact))=?)) "
-                              "AND (expires_at IS NULL OR expires_at>?) LIMIT 1", (normalized, normalized, time.time())).fetchone()
+        existing = db.execute(
+            "SELECT id FROM notes WHERE (normalized=? OR (normalized IS NULL AND lower(trim(fact))=?)) "
+            "AND (expires_at IS NULL OR expires_at>?) LIMIT 1",
+            (normalized, normalized, time.time()),
+        ).fetchone()
         if existing:
             return existing["id"]
-        cur = db.execute("INSERT INTO notes(fact,created_at,normalized,expires_at,updated_at) VALUES(?,?,?,?,?)",
-                         (fact, now(), normalized, expires_at, now()))
+        cur = db.execute(
+            "INSERT INTO notes(fact,created_at,normalized,expires_at,updated_at) VALUES(?,?,?,?,?)",
+            (fact, now(), normalized, expires_at, now()),
+        )
         assert cur.lastrowid is not None
         return cur.lastrowid
 
 
 def notes(keyword: str = "", limit: int = 30) -> list[dict]:
     with connection() as db:
-        rows = db.execute("SELECT id,fact,created_at FROM notes WHERE fact LIKE ? AND (expires_at IS NULL OR expires_at>?) ORDER BY id DESC LIMIT ?",
-                          (f"%{keyword}%", time.time(), limit)).fetchall()
-    return [dict(r) for r in rows]
+        rows = db.execute(
+            "SELECT id,fact,created_at FROM notes WHERE fact LIKE ? AND (expires_at IS NULL OR expires_at>?) ORDER BY id DESC LIMIT ?",
+            (f"%{keyword}%", time.time(), limit),
+        ).fetchall()
+    from .rag import sensitive_content
+
+    terms = config.load_settings().sensitive_content_terms
+    return [dict(r) for r in rows if not sensitive_content(r["fact"], terms)]
 
 
 def add_task(description: str) -> int:
@@ -217,9 +266,13 @@ def add_document(name: str, chunks: list[tuple[int | None, int, str, list | None
         cur = db.execute("INSERT INTO documents(name,created_at) VALUES(?,?)", (name, now()))
         assert cur.lastrowid is not None
         doc_id = cur.lastrowid
-        db.executemany("INSERT INTO chunks(document_id,page,chunk_no,content,embedding) VALUES(?,?,?,?,?)",
-                       [(doc_id, page, number, content, json.dumps(embedding) if embedding is not None else None)
-                        for page, number, content, embedding in chunks])
+        db.executemany(
+            "INSERT INTO chunks(document_id,page,chunk_no,content,embedding) VALUES(?,?,?,?,?)",
+            [
+                (doc_id, page, number, content, json.dumps(embedding) if embedding is not None else None)
+                for page, number, content, embedding in chunks
+            ],
+        )
         return doc_id
 
 
@@ -240,7 +293,9 @@ def iter_chunks() -> Iterator[dict]:
                       FROM chunks c JOIN documents d ON d.id=c.document_id
                       LEFT JOIN indexed_files i ON i.document_id=d.id ORDER BY c.id DESC LIMIT 3000""")
         for row in cursor:
-            if row["root"] and (row["root"] not in roots or not any(Path(row["path"]).is_relative_to(root) for root in approved)):
+            if row["root"] and (
+                row["root"] not in roots or not any(Path(row["path"]).is_relative_to(root) for root in approved)
+            ):
                 continue
             yield dict(row)
 
@@ -251,13 +306,17 @@ def all_chunks() -> list[dict]:
 
 def create_approval(token: str, session: str, name: str, args: dict) -> None:
     with connection() as db:
-        db.execute("INSERT INTO approvals(id,session_id,tool_name,arguments,created_at) VALUES(?,?,?,?,?)",
-                   (token, session, name, json.dumps(args), now()))
+        db.execute(
+            "INSERT INTO approvals(id,session_id,tool_name,arguments,created_at) VALUES(?,?,?,?,?)",
+            (token, session, name, json.dumps(args), now()),
+        )
 
 
 def pending_approvals(session: str) -> list[dict]:
     with connection() as db:
-        rows = db.execute("SELECT * FROM approvals WHERE session_id=? AND status='pending' ORDER BY created_at", (session,)).fetchall()
+        rows = db.execute(
+            "SELECT * FROM approvals WHERE session_id=? AND status='pending' ORDER BY created_at", (session,)
+        ).fetchall()
     return [dict(r) | {"arguments": json.loads(r["arguments"])} for r in rows]
 
 
@@ -278,28 +337,46 @@ def claim_bound_approval(row: dict) -> bool:
 
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
-        permission_row = db.execute("SELECT revision FROM mcp_permissions WHERE tool_id=?", (row["tool_id"],)).fetchone()
+        permission_row = db.execute(
+            "SELECT revision FROM mcp_permissions WHERE tool_id=?", (row["tool_id"],)
+        ).fetchone()
         revision = permission_row["revision"] if permission_row else "default"
         if revision != row["policy_revision"]:
             return False
-        matched = db.execute("""UPDATE approvals SET status='processing' WHERE id=? AND status='pending'
+        matched = db.execute(
+            """UPDATE approvals SET status='processing' WHERE id=? AND status='pending'
                      AND session_id=? AND arguments=? AND tool_name=? AND EXISTS
                      (SELECT 1 FROM mcp_approval_bindings WHERE id=approvals.id AND caller=? AND tool_id=?
                       AND fingerprint=? AND args_digest=? AND scope=? AND destination=? AND policy_revision=? AND expires>?)""",
-                             (row["id"], row["session_id"], row["arguments_json"], row["tool_name"],
-                              row["caller"], row["tool_id"], row["fingerprint"], row["args_digest"],
-                              row["scope"], row["destination"], row["policy_revision"], time.time())).rowcount
+            (
+                row["id"],
+                row["session_id"],
+                row["arguments_json"],
+                row["tool_name"],
+                row["caller"],
+                row["tool_id"],
+                row["fingerprint"],
+                row["args_digest"],
+                row["scope"],
+                row["destination"],
+                row["policy_revision"],
+                time.time(),
+            ),
+        ).rowcount
         if not matched:
             return False
-        db.execute("UPDATE mcp_approval_bindings SET claim_pid=?,claim_started=? WHERE id=?",
-                   (os.getpid(), psutil.Process().create_time(), row["id"]))
+        db.execute(
+            "UPDATE mcp_approval_bindings SET claim_pid=?,claim_started=? WHERE id=?",
+            (os.getpid(), psutil.Process().create_time(), row["id"]),
+        )
         return True
 
 
 def finish_approval(token: str, status: str, result: str) -> None:
     with connection() as db:
-        db.execute("UPDATE approvals SET status=?, result=? WHERE id=? AND status='processing'",
-                   (status, result, token))
+        db.execute(
+            "UPDATE approvals SET status=?, result=? WHERE id=? AND status='processing'", (status, result, token)
+        )
 
 
 def reject_approval(token: str) -> dict | None:
@@ -308,9 +385,16 @@ def reject_approval(token: str) -> dict | None:
         if row is None:
             return None
         if row["status"] == "pending":
-            db.execute("UPDATE approvals SET status='rejected',result=? WHERE id=? AND status='pending'",
-                       ("Request rejected by user.", token))
-            return {"id": token, "status": "rejected", "result": "Request rejected by user.", "session_id": row["session_id"]}
+            db.execute(
+                "UPDATE approvals SET status='rejected',result=? WHERE id=? AND status='pending'",
+                ("Request rejected by user.", token),
+            )
+            return {
+                "id": token,
+                "status": "rejected",
+                "result": "Request rejected by user.",
+                "session_id": row["session_id"],
+            }
         return {"id": token, "status": row["status"], "result": row["result"]}
 
 

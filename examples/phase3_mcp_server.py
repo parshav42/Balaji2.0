@@ -1,4 +1,5 @@
 """Local synthetic MCP server with no filesystem, network or model dependency."""
+
 import anyio
 from mcp.server.fastmcp import FastMCP
 

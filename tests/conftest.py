@@ -28,6 +28,7 @@ def local_db(monkeypatch, tmp_path):
     storage.init_db()
     yield
     from balaji.mcp import client
+
     client.close_all()
 
 
@@ -35,18 +36,22 @@ class Loopback:
     def __init__(self):
         self.requests = []
         self.residents = []
-        self.models = [{"name": spec.name, "size": spec.download_bytes, "digest": spec.manifest_sha256}
-                       for spec in catalog().models[:2]]
+        self.models = [
+            {"name": spec.name, "size": spec.download_bytes, "digest": spec.manifest_sha256}
+            for spec in catalog().models[:2]
+        ]
         self.snapshot = hardware.Resources(4 * hardware.GIB, 3 * hardware.GIB, 0, 4 * hardware.GIB, 5)
         self.respond = self.default_response
 
     @staticmethod
     def default_response(handler, _payload):
-        handler.frames([
-            b'{"message":{"content":"Hello "},"done":false}\n',
-            b'{"message":{"content":"from stream"},"done":false}\n',
-            b'{"done":true,"eval_count":3,"eval_duration":1000000000}\n',
-        ])
+        handler.frames(
+            [
+                b'{"message":{"content":"Hello "},"done":false}\n',
+                b'{"message":{"content":"from stream"},"done":false}\n',
+                b'{"done":true,"eval_count":3,"eval_duration":1000000000}\n',
+            ]
+        )
 
 
 @pytest.fixture

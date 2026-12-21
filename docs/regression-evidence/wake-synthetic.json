@@ -1,0 +1,8 @@
+{
+  "positive": 24,
+  "negative": 24,
+  "missed": 3,
+  "false_activations": 18,
+  "missed_clip_rate": 0.125,
+  "false_activation_clip_rate": 0.75
+}

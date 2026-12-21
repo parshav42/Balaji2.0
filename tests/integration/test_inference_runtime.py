@@ -95,10 +95,12 @@ def test_pre_output_model_failure_allows_only_one_fallback(loopback, monkeypatch
 def test_partial_output_blocks_fallback_and_history(loopback, monkeypatch):
     monkeypatch.setattr(config, "MODEL", "qwen3:1.7b")
     monkeypatch.setattr(config, "FALLBACK_MODELS", ("qwen3:0.6b",))
-    loopback.respond = lambda handler, _payload: handler.frames([
-        b'{"message":{"content":"Partial"},"done":false}\n',
-        b'{"error":"out of memory"}\n',
-    ])
+    loopback.respond = lambda handler, _payload: handler.frames(
+        [
+            b'{"message":{"content":"Partial"},"done":false}\n',
+            b'{"error":"out of memory"}\n',
+        ]
+    )
     with closing(events()) as stream:
         assert next(stream) == {"type": "token", "text": "Partial"}
         with pytest.raises(InsufficientResources):
@@ -108,12 +110,18 @@ def test_partial_output_blocks_fallback_and_history(loopback, monkeypatch):
     assert active_workload() is None
 
 
-@pytest.mark.parametrize("broken", [b'not json\n', b'{"done":false,"message":{"content":42}}\n',
-                                   b'{"done":true,"done_reason":"length"}\n', b""])
+@pytest.mark.parametrize(
+    "broken",
+    [b"not json\n", b'{"done":false,"message":{"content":42}}\n', b'{"done":true,"done_reason":"length"}\n', b""],
+)
 def test_split_frames_invalid_or_truncated_stream(loopback, broken):
-    loopback.respond = lambda handler, _payload: handler.frames([
-        b'{"message":{"content":"Split ', b'text"},"done":false}\n', broken,
-    ])
+    loopback.respond = lambda handler, _payload: handler.frames(
+        [
+            b'{"message":{"content":"Split ',
+            b'text"},"done":false}\n',
+            broken,
+        ]
+    )
     with closing(events()) as stream:
         assert next(stream) == {"type": "token", "text": "Split text"}
         with pytest.raises(InvalidResponse):
@@ -269,9 +277,17 @@ def test_browser_disconnect_before_first_token(loopback):
 
 
 def _tool_frame(description="Study Python"):
-    return json.dumps({"done": False, "message": {"tool_calls": [
-        {"function": {"name": "create_task", "arguments": {"description": description}}}
-    ]}}).encode() + b"\n"
+    return (
+        json.dumps(
+            {
+                "done": False,
+                "message": {
+                    "tool_calls": [{"function": {"name": "create_task", "arguments": {"description": description}}}]
+                },
+            }
+        ).encode()
+        + b"\n"
+    )
 
 
 def test_tool_action_never_replayed_on_followup_failure(loopback, monkeypatch):
@@ -327,8 +343,10 @@ def test_terminal_ctrl_c_returns_to_prompt(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Generation stopped" in output
     assert output.count("Recovered") == 1
-    assert storage.history("terminal") == [{"role": "user", "content": "Second"},
-                                          {"role": "assistant", "content": "Recovered"}]
+    assert storage.history("terminal") == [
+        {"role": "user", "content": "Second"},
+        {"role": "assistant", "content": "Recovered"},
+    ]
 
 
 def test_offline_intents_preserve_local_storage_and_keyword_search(monkeypatch):
@@ -384,15 +402,26 @@ def test_terminal_sigint_interrupts_real_loopback_request(loopback, tmp_path):
         release.wait(5)
 
     loopback.respond = slow
-    env = dict(os.environ, BALAJI_HOME=str(config.DATA_DIR), BALAJI_DB=str(config.DB_PATH),
-               BALAJI_OLLAMA_URL=config.OLLAMA_URL, BALAJI_MODEL=config.MODEL)
+    env = dict(
+        os.environ,
+        BALAJI_HOME=str(config.DATA_DIR),
+        BALAJI_DB=str(config.DB_PATH),
+        BALAJI_OLLAMA_URL=config.OLLAMA_URL,
+        BALAJI_MODEL=config.MODEL,
+    )
     code = (
         "from balaji import cli, hardware; "
         "hardware.resources = lambda: hardware.Resources(4*hardware.GIB,3*hardware.GIB,0,0,5); "
         "raise SystemExit(cli.main(['chat']))"
     )
-    process = subprocess.Popen([sys.executable, "-c", code], env=env, cwd=tmp_path,
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(
+        [sys.executable, "-c", code],
+        env=env,
+        cwd=tmp_path,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
 
     def read_until(marker):
         received = b""
@@ -456,11 +485,20 @@ def test_legacy_json_disconnect_cancels_before_reply(loopback):
         async def send(_message):
             pass
 
-        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
-                 "http_version": "1.1", "method": "POST", "scheme": "http", "path": "/api/chat",
-                 "raw_path": b"/api/chat", "query_string": b"", "root_path": "",
-                 "headers": [(b"host", b"localhost"), (b"content-type", b"application/json")],
-                 "client": ("127.0.0.1", 12345), "server": ("127.0.0.1", 8000)}
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/chat",
+            "raw_path": b"/api/chat",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"host", b"localhost"), (b"content-type", b"application/json")],
+            "client": ("127.0.0.1", 12345),
+            "server": ("127.0.0.1", 8000),
+        }
         with anyio.fail_after(2):
             await server.app(scope, receive, send)
 

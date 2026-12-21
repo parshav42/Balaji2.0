@@ -1,4 +1,5 @@
 """The single trusted entry point for agent-accessible MCP tools."""
+
 from __future__ import annotations
 
 import re
@@ -43,7 +44,7 @@ _MESSAGES = {
     "mcp_cancelled": "Local tool request cancelled.",
     "mcp_timeout": "MCP tool request timed out.",
     "mcp_busy": "MCP server is busy. Try again.",
-    "insufficient_tool_resources": "Insufficient available RAM for this MCP connection. Close other applications and try again.",
+    "insufficient_tool_resources": "Insufficient available RAM for this operation. Close other applications and try again.",
     "tool_busy": "Native tool workers are busy. Try again when the current requests finish.",
     "mcp_connection_unavailable": "MCP server is unavailable. Run balaji mcp doctor.",
     "mcp_connection_closed": "MCP server connection closed.",
@@ -87,7 +88,9 @@ def policy(tool: Tool) -> Policy:
         if rule["fingerprint"] != tool.fingerprint:
             return Policy("deny", rule["revision"], "grant_identity_changed")
         if tool.confirmation_required and rule["mode"] != "ask":
-            return Policy("ask" if tool.server == "builtin" else "deny", rule["revision"], "write_requires_confirmation")
+            return Policy(
+                "ask" if tool.server == "builtin" else "deny", rule["revision"], "write_requires_confirmation"
+            )
         return Policy(rule["mode"], rule["revision"], "operator_rule")
     from balaji.capabilities import is_packaged
 
@@ -117,8 +120,14 @@ def _grant_session(tool: Tool, caller: Caller, rule: Policy) -> None:
 
 
 def _audit(request: str, tool: Tool | None, reason: str, outcome: str, started: float) -> None:
-    state.audit(request, tool.server if tool else "unknown", tool.id if tool else "unknown",
-                reason, outcome, int((time.monotonic() - started) * 1000))
+    state.audit(
+        request,
+        tool.server if tool else "unknown",
+        tool.id if tool else "unknown",
+        reason,
+        outcome,
+        int((time.monotonic() - started) * 1000),
+    )
 
 
 def _failure(exc: ToolError, tool: Tool | None = None) -> Outcome:
@@ -151,10 +160,21 @@ def schemas(question: str, caller: Caller, cancel: Cancellation | None = None) -
         "documents": r"\b(document|documents|resume|file|files|pdf|knowledge|search)\b",
         "system": r"\b(system|status|ram|cpu|gpu|performance)\b",
     }
-    selected = [tool for tool in inventory.all() if inventory.native(tool.id) and not tool.hidden
-                and (tool.server == "builtin" and re.search(groups.get(tool.scope.partition(".")[0], r"(?!)"), lowered)
-                     or any(capability.casefold() in lowered for capability in (*tool.capabilities, tool.name)))
-                and policy(tool).mode != "deny"]
+    selected = [
+        tool
+        for tool in inventory.all()
+        if inventory.native(tool.id)
+        and not tool.hidden
+        and (
+            tool.server == "builtin"
+            and re.search(groups.get(tool.scope.partition(".")[0], r"(?!)"), lowered)
+            or any(
+                re.search(r"(?<!\w)" + re.escape(capability.casefold()) + r"(?!\w)", lowered)
+                for capability in (*tool.capabilities, tool.name)
+            )
+        )
+        and policy(tool).mode != "deny"
+    ]
     # External discovery is opt-in by mentioning an already authorized server/tool,
     # and cannot include schemas from servers with no per-tool permission.
     candidates: dict[str, set[str]] = {}
@@ -176,11 +196,27 @@ def schemas(question: str, caller: Caller, cancel: Cancellation | None = None) -
 
 def _pending(tool: Tool, args: dict, caller: Caller, rule: Policy, execution: lifecycle.Execution) -> dict:
     expires = time.time() + state.APPROVAL_SECONDS
-    return {"id": uuid4().hex, "tool_name": tool.display_name, "arguments": args, "destination": tool.destination,
-            "scope": tool.scope, "tool_id": tool.id, "expires": expires, "execution_id": execution.id,
-            "_binding": {"caller": caller.authority, "tool_id": tool.id, "fingerprint": tool.fingerprint,
-                         "args_digest": digest(args), "scope": tool.scope, "destination": tool.destination,
-                         "policy_revision": rule.revision, "expires": expires, "execution_id": execution.id}}
+    return {
+        "id": uuid4().hex,
+        "tool_name": tool.display_name,
+        "arguments": args,
+        "destination": tool.destination,
+        "scope": tool.scope,
+        "tool_id": tool.id,
+        "expires": expires,
+        "execution_id": execution.id,
+        "_binding": {
+            "caller": caller.authority,
+            "tool_id": tool.id,
+            "fingerprint": tool.fingerprint,
+            "args_digest": digest(args),
+            "scope": tool.scope,
+            "destination": tool.destination,
+            "policy_revision": rule.revision,
+            "expires": expires,
+            "execution_id": execution.id,
+        },
+    }
 
 
 def public_pending(pending: dict | None) -> dict | None:
@@ -195,16 +231,31 @@ def _verify(tool: Tool, args: dict, result: Outcome, cancel: Cancellation, timeo
 
 def _failed_execution(execution: lifecycle.Execution, exc: ToolError, tool: Tool | None) -> Outcome:
     outcome = _failure(exc, tool)
-    status = ("timed_out" if str(exc) == "mcp_timeout" else "cancelled" if exc.status == "cancelled"
-              else "denied" if exc.status == "denied" else "failed")
+    status = (
+        "timed_out"
+        if str(exc) == "mcp_timeout"
+        else "cancelled"
+        if exc.status == "cancelled"
+        else "denied"
+        if exc.status == "denied"
+        else "failed"
+    )
     return execution.result(outcome, status, error=str(exc))
 
 
-def _dispatch(tool: Tool, args: dict, cancel: Cancellation, request: str, started: float,
-              revision: str, execution: lifecycle.Execution) -> Outcome:
+def _dispatch(
+    tool: Tool,
+    args: dict,
+    cancel: Cancellation,
+    request: str,
+    started: float,
+    revision: str,
+    execution: lifecycle.Execution,
+) -> Outcome:
     local_cancel = Cancellation()
     deadline = time.monotonic() + tool.timeout
     try:
+
         def before_send() -> None:
             current = policy(tool)
             if current.revision != revision or current.mode == "deny":
@@ -215,18 +266,30 @@ def _dispatch(tool: Tool, args: dict, cancel: Cancellation, request: str, starte
                 registry.authorized(tool.server)
 
         before_send()
+        from balaji.voice import debug_log
+
+        debug_log(f"permission=allowed tool={tool.id}")
         execution.transition("approved")
         execution.transition("executing")
         _audit(request, tool, "authorized_dispatch", "dispatching", started)
         with cancel.on_cancel(local_cancel.cancel):
             if (native_handler := tool.handler) and (execution.native or tool.server != "builtin"):
+
                 def handler():
                     before_send()
+                    if tool.id == "memory__recall":
+                        return native_handler({**args, "_session": execution.caller.session}, local_cancel)
                     return native_handler(args, local_cancel)
+
                 result = lifecycle.run_native(handler, local_cancel, max(0.001, deadline - time.monotonic()))
             else:
                 supplied = dict(args)
-                if tool.id == "builtin__search_documents" and supplied.get("semantic", True) and config.EMBED_MODEL and storage.has_embeddings():
+                if (
+                    tool.id == "builtin__search_documents"
+                    and supplied.get("semantic", True)
+                    and config.EMBED_MODEL
+                    and storage.has_embeddings()
+                ):
                     from balaji import inference
 
                     try:
@@ -239,15 +302,23 @@ def _dispatch(tool: Tool, args: dict, cancel: Cancellation, request: str, starte
                         pass
                 nonce = uuid4().hex
                 state.issue_dispatch(nonce, execution.id, tool.id, supplied)
-                result = client.call(tool, supplied, local_cancel, before_send, execution_id=execution.id, dispatch_nonce=nonce)
-            if (not isinstance(result, Outcome) or not isinstance(result.text, str)
-                    or result.data is not None and not isinstance(result.data, dict)):
+                result = client.call(
+                    tool, supplied, local_cancel, before_send, execution_id=execution.id, dispatch_nonce=nonce
+                )
+            if (
+                not isinstance(result, Outcome)
+                or not isinstance(result.text, str)
+                or result.data is not None
+                and not isinstance(result.data, dict)
+            ):
                 raise ToolError("invalid_tool_result", dispatched=True)
             if len(canonical({"text": result.text, "data": result.data}).encode()) > client.MAX_RESULT_BYTES:
                 raise ToolError("mcp_result_size_limit", dispatched=True)
             if not result.ok:
                 _audit(request, tool, "server_result", result.status, started)
-                return execution.result(result, "denied" if result.status == "denied" else "failed", error="tool_failed")
+                return execution.result(
+                    result, "denied" if result.status == "denied" else "failed", error="tool_failed"
+                )
             from jsonschema import Draft202012Validator
 
             if not Draft202012Validator(tool.output_schema).is_valid(result.data or {}):
@@ -262,16 +333,25 @@ def _dispatch(tool: Tool, args: dict, cancel: Cancellation, request: str, starte
             if verified is not None and not isinstance(verified, bool):
                 verified = False
             if verified is False:
-                result = Outcome("failure", "Tool returned a result but verification failed. Check the actual state before retrying.")
+                result = Outcome(
+                    "failure", "Tool returned a result but verification failed. Check the actual state before retrying."
+                )
                 status, verification = "verification_failed", "failed"
             elif verified is None:
                 result = Outcome("success", result.text + "\nOutcome is unverified.", result.data)
                 status, verification = "unverified", "unverified"
             else:
                 status, verification = "completed", "verified"
+                if tool.id == "linux__open_application" and result.data:
+                    result = Outcome("success", f"{result.data['name']} is open.", result.data)
             _audit(request, tool, "server_result", result.status, started)
-            return execution.result(result, status, verification=verification,
-                                    error="verification_failed" if verified is False else None)
+            if result.ok and tool.id in {"linux__open_folder", "files__find_files", "documents__summarize"}:
+                from balaji.followups import observe
+
+                observe(execution.caller, tool.id, args, result)
+            return execution.result(
+                result, status, verification=verification, error="verification_failed" if verified is False else None
+            )
     except Cancelled:
         exc = ToolError("mcp_cancelled", "cancelled", dispatched=True)
     except ToolError as error:
@@ -282,9 +362,18 @@ def _dispatch(tool: Tool, args: dict, cancel: Cancellation, request: str, starte
     return _failed_execution(execution, exc, tool)
 
 
-def invoke(name: str, arguments: object, caller: Caller, *, approval: Approval | None = None,
-           cancel: Cancellation | None = None, automatic: bool = False, defer: bool = True,
-           native: bool = True, progress: Callable[[dict], None] | None = None) -> Outcome:
+def invoke(
+    name: str,
+    arguments: object,
+    caller: Caller,
+    *,
+    approval: Approval | None = None,
+    cancel: Cancellation | None = None,
+    automatic: bool = False,
+    defer: bool = True,
+    native: bool = True,
+    progress: Callable[[dict], None] | None = None,
+) -> Outcome:
     cancel = cancel or Cancellation()
     started = time.monotonic()
     if lifecycle.recursive():
@@ -299,15 +388,22 @@ def invoke(name: str, arguments: object, caller: Caller, *, approval: Approval |
         if tool:
             args = validate_arguments(tool, arguments)
             if tool.name == "remember_fact" and tool.server == "builtin":
-                from balaji.tools import SECRET_RE
+                from balaji.rag import sensitive_content
 
-                if SECRET_RE.search(args["fact"]):
+                if sensitive_content(args["fact"]):
                     raise ToolError("sensitive_data_rejected", "denied")
             preliminary = policy(tool)
             if preliminary.mode == "deny":
+                if preliminary.reason == "tool_unavailable" and tool.memory_bytes:
+                    from balaji.resource_manager import tool_memory_available
+
+                    if not tool_memory_available(tool.memory_bytes):
+                        raise ToolError("insufficient_tool_resources", "denied")
                 raise ToolError("permission_denied", "denied")
-            if automatic and not (preliminary.mode == "always" or (
-                    preliminary.mode == "session" and _session_allowed(tool, caller, preliminary))):
+            if automatic and not (
+                preliminary.mode == "always"
+                or (preliminary.mode == "session" and _session_allowed(tool, caller, preliminary))
+            ):
                 raise ToolError("automatic_permission_required", "denied")
         tool = _resolve(name, cancel, native)
         with storage.connection() as db:
@@ -331,23 +427,34 @@ def invoke(name: str, arguments: object, caller: Caller, *, approval: Approval |
             raise ToolError("confirmation_required", "denied")
         pending = _pending(tool, args, caller, rule, execution)
         _audit(request, tool, "confirmation_required", "pending", started)
-        outcome = execution.result(Outcome("pending", f"Permission required for {tool.display_name} at {tool.destination}.",
-                                           pending=pending), "awaiting_approval")
+        outcome = execution.result(
+            Outcome("pending", f"Permission required for {tool.display_name} at {tool.destination}.", pending=pending),
+            "awaiting_approval",
+        )
         if approval is None:
             return outcome
         state.save_pending(caller, pending)
         try:
-            approved = approval(f"{tool.display_name} — {', '.join(tool.required_permissions)} — {tool.destination}", args)
+            approved = approval(
+                f"{tool.display_name} — {', '.join(tool.required_permissions)} — {tool.destination}", args
+            )
         except (KeyboardInterrupt, EOFError):
             cancel.cancel()
             approved = False
         reply = decide(pending["id"], approved, caller, cancel=cancel, record_history=False, progress=progress)
         if not reply:
             return Outcome("denied", "Approval is unavailable. Request it again.")
-        return Outcome(reply.get("outcome", "failure"), reply["result"], reply.get("data"),
-                       execution_id=execution.id, state=reply.get("execution_state", ""),
-                       verification=reply.get("verification", "not_run"), duration_ms=reply.get("duration_ms", 0),
-                       error=reply.get("error"), tool_id=tool.id)
+        return Outcome(
+            reply.get("outcome", "failure"),
+            reply["result"],
+            reply.get("data"),
+            execution_id=execution.id,
+            state=reply.get("execution_state", ""),
+            verification=reply.get("verification", "not_run"),
+            duration_ms=reply.get("duration_ms", 0),
+            error=reply.get("error"),
+            tool_id=tool.id,
+        )
     except ToolError as exc:
         result = _failure(exc, tool)
         _audit(request, tool, str(exc), result.status, started)
@@ -358,18 +465,46 @@ def invoke(name: str, arguments: object, caller: Caller, *, approval: Approval |
 
 def _public_row(row: dict) -> dict:
     status = row["status"]
-    outcomes = {"approved": "success", "rejected": "denied", "failed": "failure", "denied": "denied",
-                "expired": "denied", "cancelled": "cancelled", "unknown": "unknown", "processing": "pending"}
+    outcomes = {
+        "approved": "success",
+        "rejected": "denied",
+        "failed": "failure",
+        "denied": "denied",
+        "expired": "denied",
+        "cancelled": "cancelled",
+        "unknown": "unknown",
+        "processing": "pending",
+    }
     execution_id = row.get("execution_id")
     execution = lifecycle.details(execution_id) if isinstance(execution_id, str) else None
-    return {"id": row["id"], "status": status, "result": row["result"] or "Approval is processing.",
-            "outcome": outcomes.get(status, "pending"), **({"execution_id": execution["id"],
-            "execution_state": execution["state"], "verification": execution["verification"],
-            "duration_ms": execution["duration_ms"], "error": execution["error"]} if execution else {})}
+    return {
+        "id": row["id"],
+        "status": status,
+        "result": row["result"] or "Approval is processing.",
+        "outcome": outcomes.get(status, "pending"),
+        **(
+            {
+                "execution_id": execution["id"],
+                "execution_state": execution["state"],
+                "verification": execution["verification"],
+                "duration_ms": execution["duration_ms"],
+                "error": execution["error"],
+            }
+            if execution
+            else {}
+        ),
+    }
 
 
-def decide(token: str, approved: bool, caller: Caller, *, cancel: Cancellation | None = None,
-           record_history: bool = True, progress: Callable[[dict], None] | None = None) -> dict | None:
+def decide(
+    token: str,
+    approved: bool,
+    caller: Caller,
+    *,
+    cancel: Cancellation | None = None,
+    record_history: bool = True,
+    progress: Callable[[dict], None] | None = None,
+) -> dict | None:
     cancel = cancel or Cancellation()
     request, started = uuid4().hex, time.monotonic()
     if not re.fullmatch("[0-9a-f]{32}", token):
@@ -387,10 +522,17 @@ def decide(token: str, approved: bool, caller: Caller, *, cancel: Cancellation |
     prior = lifecycle.details(execution_id) if execution_id else None
     native = bool(prior["native"]) if prior else False
     if not approved:
-        changed = state.finish(token, "rejected", "Request rejected by user.", pending=True, record_history=record_history)
+        changed = state.finish(
+            token, "rejected", "Request rejected by user.", pending=True, record_history=record_history
+        )
         if changed and prior:
-            lifecycle.Execution(caller, row["tool_id"], cancel, execution_id=execution_id, native=native, progress=progress).result(
-                Outcome("denied", "Request rejected by user."), "cancelled" if cancel.cancelled else "denied", error="user_rejected")
+            lifecycle.Execution(
+                caller, row["tool_id"], cancel, execution_id=execution_id, native=native, progress=progress
+            ).result(
+                Outcome("denied", "Request rejected by user."),
+                "cancelled" if cancel.cancelled else "denied",
+                error="user_rejected",
+            )
         _audit(request, tool, "user_rejected", "denied", started)
         return _public_row(state.approval(token) or row)
     try:
@@ -399,9 +541,14 @@ def decide(token: str, approved: bool, caller: Caller, *, cancel: Cancellation |
         tool = _resolve(row["tool_id"], cancel, native)
         args = validate_arguments(tool, row["arguments"])
         rule = policy(tool)
-        if (tool.fingerprint != row["fingerprint"] or tool.scope != row["scope"]
-                or tool.destination != row["destination"] or digest(args) != row["args_digest"]
-                or rule.revision != row["policy_revision"] or rule.mode == "deny"):
+        if (
+            tool.fingerprint != row["fingerprint"]
+            or tool.scope != row["scope"]
+            or tool.destination != row["destination"]
+            or digest(args) != row["args_digest"]
+            or rule.revision != row["policy_revision"]
+            or rule.mode == "deny"
+        ):
             raise ToolError("approval_binding_changed", "denied")
         if cancel.cancelled:
             raise ToolError("mcp_cancelled", "cancelled")
@@ -415,10 +562,18 @@ def decide(token: str, approved: bool, caller: Caller, *, cancel: Cancellation |
         result = _failure(exc, tool)
         changed = state.finish(token, "denied", result.text, pending=True, record_history=record_history)
         if changed and prior:
-            _failed_execution(lifecycle.Execution(caller, row["tool_id"], cancel, execution_id=execution_id, native=native, progress=progress), exc, tool)
+            _failed_execution(
+                lifecycle.Execution(
+                    caller, row["tool_id"], cancel, execution_id=execution_id, native=native, progress=progress
+                ),
+                exc,
+                tool,
+            )
         _audit(request, tool, str(exc), result.status, started)
         return _public_row(state.approval(token) or row)
-    execution = lifecycle.Execution(caller, tool.id, cancel, execution_id=execution_id if prior else None, native=native, progress=progress)
+    execution = lifecycle.Execution(
+        caller, tool.id, cancel, execution_id=execution_id if prior else None, native=native, progress=progress
+    )
     if not prior:
         execution.transition("validating")
         execution.transition("authorizing")
@@ -427,19 +582,36 @@ def decide(token: str, approved: bool, caller: Caller, *, cancel: Cancellation |
         result = _dispatch(tool, args, cancel, request, started, rule.revision, execution)
     except (Exception, KeyboardInterrupt):  # noqa: BLE001 - a claimed action must never be replayed.
         cancel.cancel()
-        result = Outcome("unknown", state.UNCERTAIN) if not tool.read else Outcome("failure", "MCP read could not be completed.")
+        result = (
+            Outcome("unknown", state.UNCERTAIN)
+            if not tool.read
+            else Outcome("failure", "MCP read could not be completed.")
+        )
         _audit(request, tool, "dispatch_interrupted", result.status, started)
     if result.ok and tool.read and rule.mode == "session":
         _grant_session(tool, caller, rule)
     status = {"success": "approved", "failure": "failed"}.get(result.status, result.status)
     stored_result = result.text
     if tool.server != "builtin" and result.ok:
-        stored_result = "Tool returned a result. The original response was shown to the caller; outcome is " + result.verification + "."
+        stored_result = (
+            "Tool returned a result. The original response was shown to the caller; outcome is "
+            + result.verification
+            + "."
+        )
     state.finish(token, status, stored_result, record_history=record_history)
     execution.release()
-    return {"id": token, "status": status, "result": result.text, "outcome": result.status, "data": result.data,
-            "execution_id": result.execution_id, "execution_state": result.state, "verification": result.verification,
-            "duration_ms": result.duration_ms, "error": result.error}
+    return {
+        "id": token,
+        "status": status,
+        "result": result.text,
+        "outcome": result.status,
+        "data": result.data,
+        "execution_id": result.execution_id,
+        "execution_state": result.state,
+        "verification": result.verification,
+        "duration_ms": result.duration_ms,
+        "error": result.error,
+    }
 
 
 def automatic_context(question: str, caller: Caller, cancel: Cancellation) -> list[dict]:

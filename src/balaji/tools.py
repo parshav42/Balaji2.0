@@ -3,6 +3,7 @@
 String-returning legacy helpers remain available to trusted Python callers.
 Agent entry points use the MCP permission dispatcher.
 """
+
 from __future__ import annotations
 
 import re
@@ -14,7 +15,9 @@ from .inference_types import Cancellation
 from .mcp.catalog import BUILTINS
 from .mcp.types import Outcome, ToolError, validate_arguments
 
-SECRET_RE = re.compile(r"\b(password|passphrase|otp|api[ -]?key|private[ -]?key|cvv|secret token|access token)\b", re.IGNORECASE)
+SECRET_RE = re.compile(
+    r"\b(password|passphrase|otp|api[ -]?key|private[ -]?key|cvv|secret token|access token)\b", re.IGNORECASE
+)
 
 
 def _time() -> Outcome:
@@ -22,7 +25,9 @@ def _time() -> Outcome:
 
 
 def _remember(fact: str) -> Outcome:
-    if SECRET_RE.search(fact):
+    from .rag import sensitive_content
+
+    if sensitive_content(fact):
         return Outcome("denied", "Refused to store information that appears to contain credentials.")
     idx = storage.add_note(fact)
     return Outcome("success", f"Saved memory #{idx}.", {"id": idx})
@@ -51,12 +56,20 @@ def _complete(task_id: int) -> Outcome:
     return Outcome("success", f"Completed task #{task_id}.", {"id": task_id})
 
 
-def _documents(query: str, semantic: bool = True, top_k: int = 4, query_embedding: list | None = None,
-               *, cancel: Cancellation | None = None, host_embedding: bool = False) -> Outcome:
+def _documents(
+    query: str,
+    semantic: bool = True,
+    top_k: int = 4,
+    query_embedding: list | None = None,
+    *,
+    cancel: Cancellation | None = None,
+    host_embedding: bool = False,
+) -> Outcome:
     from .rag import retrieve
 
-    hits = retrieve(query, top_k=top_k, semantic=semantic and not host_embedding,
-                    query_vector=query_embedding, cancel=cancel)
+    hits = retrieve(
+        query, top_k=top_k, semantic=semantic and not host_embedding, query_vector=query_embedding, cancel=cancel
+    )
     text = "\n\n".join(f"Source: [{h['citation']}]\n{h['content']}" for h in hits)
     return Outcome("success", text or "No matching local document passages.", {"hits": hits})
 
@@ -68,11 +81,14 @@ def _system_status() -> Outcome:
     report = hardware.resources()
     profile = profile_for(report.total_ram)
     running = runtime.is_running()
-    return Outcome("success", f"CPU {report.cpu_percent:.0f}% | RAM {report.available_ram / hardware.GIB:.2f} of "
-                   f"{report.total_ram / hardware.GIB:.2f} GiB available | "
-                   f"Swap {report.swap_used / hardware.GIB:.2f} GiB used | "
-                   f"Profile {profile.name} | Ollama {'available' if running else 'unavailable'} | "
-                   f"AI workload {active_workload() or 'idle'}")
+    return Outcome(
+        "success",
+        f"CPU {report.cpu_percent:.0f}% | RAM {report.available_ram / hardware.GIB:.2f} of "
+        f"{report.total_ram / hardware.GIB:.2f} GiB available | "
+        f"Swap {report.swap_used / hardware.GIB:.2f} GiB used | "
+        f"Profile {profile.name} | Ollama {'available' if running else 'unavailable'} | "
+        f"AI workload {active_workload() or 'idle'}",
+    )
 
 
 def _list_documents() -> Outcome:
@@ -80,9 +96,15 @@ def _list_documents() -> Outcome:
 
 
 _IMPLEMENTATIONS: dict[str, Callable[..., Outcome]] = {
-    "get_current_time": _time, "remember_fact": _remember, "search_memory": _memory,
-    "create_task": _create, "list_tasks": _tasks, "complete_task": _complete,
-    "search_documents": _documents, "system_status": _system_status, "list_documents": _list_documents,
+    "get_current_time": _time,
+    "remember_fact": _remember,
+    "search_memory": _memory,
+    "create_task": _create,
+    "list_tasks": _tasks,
+    "complete_task": _complete,
+    "search_documents": _documents,
+    "system_status": _system_status,
+    "list_documents": _list_documents,
 }
 
 
@@ -129,11 +151,24 @@ def search_documents(query: str, *, semantic: bool = True, cancel: Cancellation 
     return perform("search_documents", {"query": query, "semantic": semantic}, cancel=cancel).text
 
 
-TOOL_MAP = {function.__name__: function for function in (
-    get_current_time, remember_fact, search_memory, create_task, list_tasks, complete_task, search_documents)}
+TOOL_MAP = {
+    function.__name__: function
+    for function in (
+        get_current_time,
+        remember_fact,
+        search_memory,
+        create_task,
+        list_tasks,
+        complete_task,
+        search_documents,
+    )
+}
 MUTATING = {name for name, tool in BUILTINS.items() if not tool.read}
-SCHEMAS = [{**tool.model_schema(), "function": {**tool.model_schema()["function"], "name": tool.name}}
-           for tool in BUILTINS.values() if not tool.hidden]
+SCHEMAS = [
+    {**tool.model_schema(), "function": {**tool.model_schema()["function"], "name": tool.name}}
+    for tool in BUILTINS.values()
+    if not tool.hidden
+]
 
 
 def execute_tool(name: str, args: dict, *, cancel: Cancellation | None = None) -> str:
@@ -150,6 +185,12 @@ def verify(name: str, args: dict, result: Outcome, cancel: Cancellation) -> bool
                 row = db.execute("SELECT fact FROM notes WHERE id=?", (data.get("id"),)).fetchone()
                 return bool(row and row["fact"] == args["fact"])
             row = db.execute("SELECT description,completed FROM tasks WHERE id=?", (data.get("id"),)).fetchone()
-            return bool(row and (row["description"] == args["description"] if name == "create_task"
-                                 else row["completed"] and data.get("id") == args["task_id"]))
+            return bool(
+                row
+                and (
+                    row["description"] == args["description"]
+                    if name == "create_task"
+                    else row["completed"] and data.get("id") == args["task_id"]
+                )
+            )
     return result.ok

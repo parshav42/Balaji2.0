@@ -1,4 +1,5 @@
 """Private, persistent local settings with legacy environment overrides."""
+
 from __future__ import annotations
 
 import os
@@ -45,7 +46,10 @@ class Settings(BaseModel):
     ollama_binary: str | None = None
     index_roots: list[str] = Field(default_factory=list)
     voice_language: Literal["en", "hi", "mr", "auto"] = "en"
+    whisper_model: str = ""
     microphone: str = "default"
+    voice_app_hints: bool = True
+    application_aliases: dict[str, str] = Field(default_factory=dict, max_length=64)
     voice_name: str = ""
     speaking_speed: float = Field(default=1.0, ge=0.5, le=2.0)
     wake_enabled: bool = False
@@ -55,10 +59,12 @@ class Settings(BaseModel):
     vad_threshold: int = Field(default=350, ge=50, le=8000)
     recording_limit: int = Field(default=15, ge=2, le=30)
     voice_barge_in: bool = False
+    sensitive_content_terms: list[str] = Field(default_factory=list, max_length=100)
     automatic_memory: bool = False
     save_episodes: bool = False
     memory_retention_days: int = Field(default=365, ge=1, le=3650)
     desktop_enabled: bool = True
+    desktop_backend: Literal["auto", "wayland", "xcb"] = "auto"
     orb_size: int = Field(default=54, ge=48, le=56)
     orb_x: float = Field(default=0.5, ge=0, le=1)
     orb_y: float = Field(default=0.92, ge=0, le=1)
@@ -120,7 +126,11 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 # An editable checkout may already hold the original assistant database.
 ROOT = Path(__file__).resolve().parents[2]
 LEGACY_DB = ROOT / "data" / "balaji.sqlite3"
-_default_db = LEGACY_DB if (ROOT / "pyproject.toml").exists() and LEGACY_DB.is_file() and not os.environ.get("BALAJI_HOME") else DATA_DIR / "balaji.sqlite3"
+_default_db = (
+    LEGACY_DB
+    if (ROOT / "pyproject.toml").exists() and LEGACY_DB.is_file() and not os.environ.get("BALAJI_HOME")
+    else DATA_DIR / "balaji.sqlite3"
+)
 DB_PATH = Path(os.environ.get("BALAJI_DB", str(_default_db))).expanduser()
 OLLAMA_URL = os.environ.get("BALAJI_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MODEL = os.environ.get("BALAJI_MODEL", Settings().model)
@@ -144,9 +154,15 @@ def apply_settings(settings: Settings) -> None:
 def validate_ollama_url() -> None:
     """Accept only a loopback HTTP origin."""
     url = urlsplit(OLLAMA_URL)
-    if (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"}
-            or url.username is not None or url.password is not None
-            or url.path not in {"", "/"} or url.query or url.fragment):
+    if (
+        url.scheme != "http"
+        or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+        or url.username is not None
+        or url.password is not None
+        or url.path not in {"", "/"}
+        or url.query
+        or url.fragment
+    ):
         raise ValueError("BALAJI_OLLAMA_URL must be a local HTTP origin (localhost or 127.0.0.1).")
     _ = url.port  # Validate the port as well.
 

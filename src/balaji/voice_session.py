@@ -1,9 +1,12 @@
 """Local hands-free session controller, bounded PCM capture and optional wake word."""
+
 from __future__ import annotations
 
 import math
 import os
+import re
 import select
+import shutil
 import subprocess
 import tempfile
 import time
@@ -17,7 +20,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from balaji import agent, config, voice
-from balaji.inference_types import Cancellation, Cancelled
+from balaji.inference_types import Cancellation, Cancelled, InferenceError
 from balaji.mcp import state
 
 FRAME_SAMPLES = 1280
@@ -43,8 +46,54 @@ class VoiceState(StrEnum):
 def microphone(cancel: Cancellation) -> Iterator[Iterator[bytes]]:
     settings = config.load_settings()
     device = settings.microphone
+    voice.debug_log(
+        f"microphone backend={voice.AUDIO_BACKEND} configured_device={device!r} "
+        "format=PCM_S16LE rate=16000 channels=1 frame_ms=80"
+    )
+    if voice.input_muted(device):
+        raise voice.VoiceSetupError(voice.MUTED_INPUT)
+    if voice.AUDIO_BACKEND == "alsa" and device == "default" and os.getenv("BALAJI_VOICE_DEBUG") == "1":
+        if not shutil.which("wpctl"):
+            voice.debug_log("default ALSA capture source could not be resolved (wpctl is unavailable)")
+        else:
+            try:
+                source = subprocess.run(
+                    ["wpctl", "inspect", "@DEFAULT_AUDIO_SOURCE@"],
+                    capture_output=True,
+                    check=False,
+                    text=True,
+                    timeout=2,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                voice.debug_log(f"default PipeWire source inspection failed: {exc}")
+            else:
+                if source.returncode:
+                    voice.debug_log(f"default PipeWire source inspection failed: {source.stderr.strip()}")
+                else:
+                    description = re.search(r'node\.description = "([^"]+)"', source.stdout)
+                    node = re.search(r'node\.name = "([^"]+)"', source.stdout)
+                    voice.debug_log(
+                        f"default PipeWire source={description[1] if description else 'unknown'} "
+                        f"node={node[1] if node else 'unknown'}"
+                    )
     if voice.AUDIO_BACKEND == "pulse":
-        cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "pulse", "-i", device, "-ar", "16000", "-ac", "1", "-f", "s16le", "pipe:1"]
+        cmd = [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-f",
+            "pulse",
+            "-i",
+            device,
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-f",
+            "s16le",
+            "pipe:1",
+        ]
     else:
         cmd = ["arecord", "-q", "-D", device, "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
     voice.ensure_executable(cmd[0])
@@ -101,12 +150,21 @@ def capture(frames: Iterator[bytes], cancel: Cancellation, limit: int, threshold
     quiet = 0
     noise = min(threshold / 2, 100)
     loud = 0
+    max_rms = 0.0
+    active_frames = 0
     for index, frame in enumerate(frames):
         cancel.check()
         if index >= math.ceil(limit / 0.08):
             break
         volume = amplitude(frame)
+        max_rms = max(max_rms, volume)
         active = volume >= max(threshold, noise * 2.5)
+        active_frames += int(active)
+        if index % 12 == 0:
+            voice.debug_log(
+                f"audio frame={index} rms={volume:.1f} threshold={max(threshold, noise * 2.5):.1f} "
+                f"speech_candidate={active}"
+            )
         if not started:
             pre_roll.append(frame)
             if not active:
@@ -122,7 +180,31 @@ def capture(frames: Iterator[bytes], cancel: Cancellation, limit: int, threshold
             quiet = 0 if active else quiet + 1
             if quiet >= 10:
                 break
-    return b"".join(recorded) if started else b""
+    if not started:
+        voice.debug_log(
+            f"segmentation=no_speech frames={index + 1 if 'index' in locals() else 0} "
+            f"max_rms={max_rms:.1f} vad_threshold={threshold}"
+        )
+        return b""
+    pcm = b"".join(recorded)
+    samples = array("h", pcm)
+    peak = max(abs(min(samples)), max(samples))
+    # Only lift quiet utterances after onset. Preserve transients and leave headroom.
+    if 0 < peak < 8192:
+        gain = min(2.0, 8192 / peak)
+        pcm = array("h", (round(sample * gain) for sample in samples)).tobytes()
+        voice.debug_log(
+            f"segmentation=complete frames={index + 1} active_frames={active_frames} "
+            f"quiet_tail_frames={quiet} max_rms={max_rms:.1f} gain={gain:.2f} "
+            f"captured_ms={len(pcm) / 32:.0f} raw_audio_persisted=false"
+        )
+        return pcm
+    voice.debug_log(
+        f"segmentation=complete frames={index + 1} active_frames={active_frames} "
+        f"quiet_tail_frames={quiet} max_rms={max_rms:.1f} gain=1.00 "
+        f"captured_ms={len(pcm) / 32:.0f} raw_audio_persisted=false"
+    )
+    return pcm
 
 
 class WakeDetector:
@@ -170,8 +252,9 @@ def wait_for_wake(cancel: Cancellation, detector: WakeDetector | None = None) ->
 class VoiceSession:
     """Single shared agent turn with exact deferred approval and interruptible speech."""
 
-    def __init__(self, emit: Callable[[VoiceState], None], approve: Callable[[dict], bool],
-                 *, session: str = "desktop"):
+    def __init__(
+        self, emit: Callable[[VoiceState], None], approve: Callable[[dict], bool], *, session: str = "desktop"
+    ):
         self.emit = emit
         self.approve = approve
         self.session = session
@@ -185,18 +268,26 @@ class VoiceSession:
     def transition(self, status: VoiceState) -> None:
         transitions = {
             VoiceState.IDLE: {VoiceState.WAKE, VoiceState.LISTENING, VoiceState.THINKING, VoiceState.MUTED},
-            VoiceState.WAKE: {VoiceState.LISTENING}, VoiceState.LISTENING: {VoiceState.TRANSCRIBING, VoiceState.IDLE},
+            VoiceState.WAKE: {VoiceState.LISTENING},
+            VoiceState.LISTENING: {VoiceState.TRANSCRIBING, VoiceState.THINKING, VoiceState.IDLE},
             VoiceState.TRANSCRIBING: {VoiceState.THINKING, VoiceState.IDLE},
             VoiceState.THINKING: {VoiceState.EXECUTING, VoiceState.APPROVAL, VoiceState.SPEAKING},
             VoiceState.EXECUTING: {VoiceState.EXECUTING, VoiceState.APPROVAL, VoiceState.SPEAKING},
             VoiceState.APPROVAL: {VoiceState.EXECUTING, VoiceState.SPEAKING},
             VoiceState.SPEAKING: {VoiceState.COMPLETED},
-            VoiceState.COMPLETED: {VoiceState.IDLE}, VoiceState.CANCELLED: {VoiceState.IDLE},
-            VoiceState.MUTED: {VoiceState.IDLE}, VoiceState.ERROR: {VoiceState.IDLE},
+            VoiceState.COMPLETED: {VoiceState.IDLE},
+            VoiceState.CANCELLED: {VoiceState.IDLE},
+            VoiceState.MUTED: {VoiceState.IDLE},
+            VoiceState.ERROR: {VoiceState.IDLE},
         }
-        if status != self.status and status not in transitions.get(self.status, set()) | {VoiceState.CANCELLED, VoiceState.ERROR, VoiceState.MUTED}:
+        if status != self.status and status not in transitions.get(self.status, set()) | {
+            VoiceState.CANCELLED,
+            VoiceState.ERROR,
+            VoiceState.MUTED,
+        }:
             raise RuntimeError(f"Invalid voice state transition: {self.status} to {status}")
         self.status = status
+        voice.debug_log(f"state={status.value}")
         self.emit(status)
 
     def stop(self) -> None:
@@ -234,10 +325,22 @@ class VoiceSession:
             listen.cancel()
             worker.join(timeout=2)
 
+    def speak_response(self, answer: str) -> str:
+        voice.debug_log(f"spoken response={answer!r}")
+        try:
+            self.speak(answer)
+            voice.debug_log(f"playback={'interrupted' if self.barge_in_requested else 'completed'}")
+        except (voice.VoiceSetupError, OSError) as exc:
+            voice.debug_log(f"playback failed: {exc}")
+            answer = f"{answer}\nSpeech unavailable: {exc}"
+        self.last_answer = answer
+        return answer
+
     def run(self, text: str | None = None, *, wake: bool = False, cancel: Cancellation | None = None) -> str:
         if self.status != VoiceState.IDLE:
             self.transition(VoiceState.IDLE)
         self.barge_in_requested = False
+        self.last_answer = ""
         if self.muted:
             self.transition(VoiceState.MUTED)
             return "Microphone muted."
@@ -248,6 +351,10 @@ class VoiceSession:
         try:
             self.cancel.check()
             if text is None:
+                voice.debug_log(
+                    f"turn started language={settings.voice_language} "
+                    f"vad_threshold={settings.vad_threshold} record_limit={settings.recording_limit}s"
+                )
                 if wake:
                     if not self.detector:
                         self.detector = WakeDetector(settings.wake_model, settings.wake_threshold)
@@ -257,8 +364,11 @@ class VoiceSession:
                 with microphone(self.cancel) as frames:
                     recorded = capture(frames, self.cancel, settings.recording_limit, settings.vad_threshold)
                 if not recorded:
-                    self.transition(VoiceState.IDLE)
-                    return "No speech detected."
+                    self.transition(VoiceState.THINKING)
+                    self.transition(VoiceState.SPEAKING)
+                    answer = self.speak_response(voice.REPEAT_PROMPT)
+                    self.transition(VoiceState.COMPLETED)
+                    return answer
                 self.transition(VoiceState.TRANSCRIBING)
                 with tempfile.TemporaryDirectory(prefix="balaji-voice-") as directory:
                     path = Path(directory) / "voice.wav"
@@ -267,26 +377,56 @@ class VoiceSession:
                         audio.setsampwidth(2)
                         audio.setframerate(16000)
                         audio.writeframes(recorded)
-                    text = voice.transcribe(path, Path(directory) / "transcript", cancel=self.cancel)
+                    del recorded
+                    try:
+                        text = voice.transcribe(path, Path(directory) / "transcript", cancel=self.cancel)
+                    except voice.UncertainSpeech:
+                        self.transition(VoiceState.THINKING)
+                        self.transition(VoiceState.SPEAKING)
+                        answer = self.speak_response(voice.REPEAT_PROMPT)
+                        self.transition(VoiceState.COMPLETED)
+                        return answer
             if not text.strip():
-                self.transition(VoiceState.IDLE)
-                return "No speech recognized."
-            if text.strip().casefold().rstrip("!.") in {"stop", "balaji stop", "hey balaji stop"}:
+                self.transition(VoiceState.THINKING)
+                self.transition(VoiceState.SPEAKING)
+                answer = self.speak_response(voice.REPEAT_PROMPT)
+                self.transition(VoiceState.COMPLETED)
+                return answer
+            if text.strip().casefold().rstrip("!.") in {
+                "stop",
+                "balaji stop",
+                "hey balaji stop",
+                "cancel",
+                "cancel the current task",
+                "stop the current task",
+                "cancel the running task",
+            }:
                 self.transition(VoiceState.CANCELLED)
                 return "Stopped."
             self.transition(VoiceState.THINKING)
             result = None
+
             def approve_action(label: str, arguments: dict) -> bool:
                 self.transition(VoiceState.APPROVAL)
+                voice.debug_log(f"permission=prompt tool={label}")
                 approved = self.approve({"tool_name": label, "arguments": arguments})
                 self.transition(VoiceState.EXECUTING)
+                voice.debug_log(f"approval={approved}")
                 return approved and not self.cancel.cancelled
 
-            for event in agent.ask_stream(text, self.session, approval=approve_action, cancel=self.cancel, caller=caller):
-                if event["type"] == "tool":
-                    self.transition(VoiceState.EXECUTING)
-                if event["type"] == "done":
-                    result = event
+            try:
+                for event in agent.ask_stream(
+                    text, self.session, approval=approve_action, cancel=self.cancel, caller=caller
+                ):
+                    if event["type"] == "tool":
+                        self.transition(VoiceState.EXECUTING)
+                    if event["type"] == "done":
+                        result = event
+            except Cancelled:
+                raise
+            except InferenceError as exc:
+                # A failed generation must not replay an earlier tool or turn.
+                result = {"answer": str(exc)[:400]}
             if result is None:
                 raise RuntimeError("No agent response")
             answer = result["answer"]
@@ -300,16 +440,17 @@ class VoiceSession:
                 pending = None
             self.last_answer = answer
             self.transition(VoiceState.SPEAKING)
-            self.speak(answer)
+            answer = self.speak_response(answer)
             self.transition(VoiceState.COMPLETED)
-            return answer
+            return self.last_answer
         except Cancelled:
             if pending:
                 agent.decide_approval(pending["id"], False, caller=caller, cancel=self.cancel)
             self.transition(VoiceState.CANCELLED)
             return "Stopped. Completed actions remain in execution history."
         except (OSError, RuntimeError, ValueError) as exc:
+            voice.debug_log(f"pipeline failure: {exc}")
             self.transition(VoiceState.ERROR)
-            return str(exc)[:400]
+            return self.speak_response(str(exc)[:400])
         finally:
             self.cancel.cancel()

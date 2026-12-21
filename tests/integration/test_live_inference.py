@@ -1,4 +1,5 @@
 """Explicit opt-in: never download models, modify the user's database or use cloud inference."""
+
 import os
 
 import pytest

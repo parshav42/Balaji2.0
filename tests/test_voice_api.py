@@ -53,12 +53,15 @@ def test_transcription_uses_unique_private_workspaces(client, audio_models, monk
     assert all(not path.exists() for path in paths)
 
 
-@pytest.mark.parametrize(("data", "mime", "status"), [
-    (b"", "audio/wav", 422),
-    (b"not audio", "audio/webm", 415),
-    (WAV_HEADER, "audio/mp4", 415),
-    (WAV_HEADER, "text/plain", 415),
-])
+@pytest.mark.parametrize(
+    ("data", "mime", "status"),
+    [
+        (b"", "audio/wav", 422),
+        (b"not audio", "audio/webm", 415),
+        (WAV_HEADER, "audio/mp4", 415),
+        (WAV_HEADER, "text/plain", 415),
+    ],
+)
 def test_invalid_uploads_never_start_voice_workers(client, monkeypatch, data, mime, status):
     def unexpected(*args):
         pytest.fail("Invalid upload reached speech processing")
@@ -73,11 +76,14 @@ def test_upload_limits_file_and_chunked_multipart_body(client, monkeypatch):
     assert client.post("/api/voice/transcribe", json={"file": "oops"}).status_code == 415
     assert client.post("/api/voice/transcribe", files={"wrong": ("test.wav", WAV_HEADER)}).status_code == 400
 
-    start = (b'--balaji\r\nContent-Disposition: form-data; name="file"; filename="test.wav"\r\n'
-             b'Content-Type: audio/wav\r\n\r\n')
+    start = (
+        b'--balaji\r\nContent-Disposition: form-data; name="file"; filename="test.wav"\r\n'
+        b"Content-Type: audio/wav\r\n\r\n"
+    )
     monkeypatch.setattr(voice_api, "MAX_MULTIPART_BYTES", len(start) + 10)
     response = client.post(
-        "/api/voice/transcribe", content=iter([start, WAV_HEADER, b"\r\n--balaji--\r\n"]),
+        "/api/voice/transcribe",
+        content=iter([start, WAV_HEADER, b"\r\n--balaji--\r\n"]),
         headers={"Content-Type": "multipart/form-data; boundary=balaji"},
     )
     assert response.status_code == 413
@@ -159,8 +165,9 @@ def test_transcript_uses_streaming_chat_and_explicit_approval(client, audio_mode
     def model(messages, tools, **_kwargs):
         assert messages[-1]["content"] == transcript
         yield {"content": "I can remember that."}
-        yield {"tool_calls": [{"function": {"name": "remember_fact",
-                                           "arguments": {"fact": "I prefer offline software"}}}]}
+        yield {
+            "tool_calls": [{"function": {"name": "remember_fact", "arguments": {"fact": "I prefer offline software"}}}]
+        }
 
     monkeypatch.setattr(inference, "chat_stream", model)
     spoken = upload(client).json()
@@ -170,6 +177,6 @@ def test_transcript_uses_streaming_chat_and_explicit_approval(client, audio_mode
     pending = events[-1]["pending_approval"]
     assert client.get("/api/memories").json() == []
     assert client.get("/api/history/voice-web").json()[0] == {"role": "user", "content": transcript}
-    response = client.post(f'/api/approvals/{pending["id"]}', json={"approved": True})
+    response = client.post(f"/api/approvals/{pending['id']}", json={"approved": True})
     assert response.status_code == 200
     assert client.get("/api/memories").json()[0]["fact"] == "I prefer offline software"

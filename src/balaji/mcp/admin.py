@@ -1,4 +1,5 @@
 """Trusted operator-only commands for MCP configuration and permissions."""
+
 from __future__ import annotations
 
 import argparse
@@ -25,14 +26,18 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     serve.add_argument("--allow-tool", action="append", default=[], help="Explicitly export a named local capability")
     approve = mcp.add_parser("approve", help="Review a pending public stdio tool invocation")
     approve.add_argument("token")
-    native_tools = sub.add_parser("tools", help="Manage the shared tool registry").add_subparsers(dest="tools_command", required=True)
+    native_tools = sub.add_parser("tools", help="Manage the shared tool registry").add_subparsers(
+        dest="tools_command", required=True
+    )
     native_tools.add_parser("list", help="List native tools and discovered approved MCP tools")
     run_tool = native_tools.add_parser("run", help="Run a tool with JSON arguments and operator confirmation")
     run_tool.add_argument("tool")
     run_tool.add_argument("--args", default="{}", help="JSON object of tool arguments")
     for action in ("inspect", "enable", "disable"):
         native_tools.add_parser(action, help=f"{action.capitalize()} a tool").add_argument("tool")
-    audit_root = sub.add_parser("audit", help="Manage metadata-only execution audit").add_subparsers(dest="audit_command", required=True)
+    audit_root = sub.add_parser("audit", help="Manage metadata-only execution audit").add_subparsers(
+        dest="audit_command", required=True
+    )
     audit_list = audit_root.add_parser("list", help="List recent audit records and execution history")
     audit_list.add_argument("--limit", type=int, default=30)
     audit_list.add_argument("--tool")
@@ -48,7 +53,9 @@ def add_commands(sub: argparse._SubParsersAction) -> None:
     transport = add.add_mutually_exclusive_group(required=True)
     transport.add_argument("--stdio", metavar="ABSOLUTE_EXECUTABLE")
     transport.add_argument("--remote", metavar="HTTPS_URL")
-    add.add_argument("--arg", action="append", default=[], help="Exact subprocess argument (repeat; use --arg=VALUE for flags)")
+    add.add_argument(
+        "--arg", action="append", default=[], help="Exact subprocess argument (repeat; use --arg=VALUE for flags)"
+    )
     remove = mcp.add_parser("remove", help="Remove registration and grants")
     remove.add_argument("server")
     permissions = sub.add_parser("permissions", help="Review, change or revoke local tool permissions")
@@ -81,8 +88,10 @@ def _discover(server: str | None, doctor: bool) -> int:
     for name in names:
         try:
             found = client.discover(name)
-            print(f"{name}: connected ({found.protocol}), {len(found.tools)} tools, "
-                  f"{len(found.resources)} resources, {len(found.prompts)} prompts")
+            print(
+                f"{name}: connected ({found.protocol}), {len(found.tools)} tools, "
+                f"{len(found.resources)} resources, {len(found.prompts)} prompts"
+            )
             if not doctor:
                 for tool in found.capabilities:
                     print(f"  {tool.id} | {tool.scope} | {dispatcher.policy(tool).mode}")
@@ -95,17 +104,25 @@ def _discover(server: str | None, doctor: bool) -> int:
 def _add(args: argparse.Namespace) -> int:
     if args.remote and args.arg:
         raise ValueError("--arg applies only to a local stdio executable.")
-    options = registry.validated_options(args.server, {"kind": "stdio", "command": args.stdio, "args": args.arg}
-                                         if args.stdio else {"kind": "remote", "url": args.remote})
+    options = registry.validated_options(
+        args.server,
+        {"kind": "stdio", "command": args.stdio, "args": args.arg}
+        if args.stdio
+        else {"kind": "remote", "url": args.remote},
+    )
     fingerprint = registry.fingerprint(args.server, options)
     if args.stdio:
         print("Proposed local executable and arguments:")
         print(shlex.join([options["command"], *options["args"]]))
         print("This executable will run with your OS user privileges. Balaji has no subprocess sandbox.")
-        approved = input("Do you trust and approve this exact executable and arguments, including discovery? [y/N]: ").strip().lower() in {"y", "yes"}
+        approved = input(
+            "Do you trust and approve this exact executable and arguments, including discovery? [y/N]: "
+        ).strip().lower() in {"y", "yes"}
     else:
         print(f"Proposed authenticated HTTPS destination: {options['url']}")
-        approved = input("Approve this exact destination for MCP discovery and individually confirmed calls? [y/N]: ").strip().lower() in {"y", "yes"}
+        approved = input(
+            "Approve this exact destination for MCP discovery and individually confirmed calls? [y/N]: "
+        ).strip().lower() in {"y", "yes"}
     state.register(args.server, options, fingerprint if approved else None)
     state.set_server_enabled(args.server, True)
     client.close_all(args.server)
@@ -171,8 +188,13 @@ def run(args: argparse.Namespace) -> int:
 
                 from balaji.terminal import approve_in_terminal
 
-                outcome = dispatcher.invoke(args.tool, json.loads(args.args), state.local_caller("cli"), approval=approve_in_terminal,
-                                            progress=lambda event: print(json.dumps(event), file=sys.stderr, flush=True))
+                outcome = dispatcher.invoke(
+                    args.tool,
+                    json.loads(args.args),
+                    state.local_caller("cli"),
+                    approval=approve_in_terminal,
+                    progress=lambda event: print(json.dumps(event), file=sys.stderr, flush=True),
+                )
                 print(json.dumps(asdict(outcome), indent=2))
                 return 0 if outcome.ok else 1
             else:
@@ -192,8 +214,15 @@ def run(args: argparse.Namespace) -> int:
                     raise ValueError("Execution not found.")
                 print(json.dumps(value, indent=2))
             else:
-                print(json.dumps({"executions": lifecycle.history(args.limit, tool_id=args.tool, session=args.session),
-                                  "audit": state.recent_audit(args.limit, tool_id=args.tool, session=args.session)}, indent=2))
+                print(
+                    json.dumps(
+                        {
+                            "executions": lifecycle.history(args.limit, tool_id=args.tool, session=args.session),
+                            "audit": state.recent_audit(args.limit, tool_id=args.tool, session=args.session),
+                        },
+                        indent=2,
+                    )
+                )
             return 0
         if args.mcp_command == "serve":
             from .builtin_server import serve
@@ -211,7 +240,9 @@ def run(args: argparse.Namespace) -> int:
             return 0
         if args.mcp_command == "connect":
             connect(args.server)
-            print(f"{args.server}: health and discovery passed. Enabled for lazy connections; this CLI connection closes on exit.")
+            print(
+                f"{args.server}: health and discovery passed. Enabled for lazy connections; this CLI connection closes on exit."
+            )
             return 0
         if args.mcp_command == "disconnect":
             disconnect(args.server)
@@ -250,8 +281,12 @@ def find_tool(tool_id: str) -> Tool:
 def tool_info(tool: Tool, health: dict | None = None) -> dict:
     if health is None:
         health = lifecycle.health_snapshot()
-    return tool.metadata() | {"enabled": state.enabled(tool.id), "permission": dispatcher.policy(tool).mode,
-                              "target": tool.mcp_target or None, "health": health.get(tool.id)}
+    return tool.metadata() | {
+        "enabled": state.enabled(tool.id),
+        "permission": dispatcher.policy(tool).mode,
+        "target": tool.mcp_target or None,
+        "health": health.get(tool.id),
+    }
 
 
 def tool_list(*, discover: bool = False) -> list[dict]:
@@ -267,9 +302,17 @@ def tool_list(*, discover: bool = False) -> list[dict]:
 
 
 def server_list() -> list[dict]:
-    return [{"id": item.id, "kind": item.kind, "approved": item.approved, "enabled": state.server_enabled(item.id),
-             "connected": client.connected(item.id), "network_blocked": item.kind == "remote" and
-             config.load_settings().network_mode != "online"} for item in registry.registrations()]
+    return [
+        {
+            "id": item.id,
+            "kind": item.kind,
+            "approved": item.approved,
+            "enabled": state.server_enabled(item.id),
+            "connected": client.connected(item.id),
+            "network_blocked": item.kind == "remote" and config.load_settings().network_mode != "online",
+        }
+        for item in registry.registrations()
+    ]
 
 
 def connect(server_id: str) -> None:

@@ -1,4 +1,5 @@
 """Local document ingestion and hybrid keyword/optional Ollama embedding retrieval."""
+
 from __future__ import annotations
 
 import io
@@ -13,6 +14,23 @@ from .inference import embed
 from .inference_types import Cancellation, Cancelled, InferenceError
 
 WORD_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
+
+
+def sensitive_content(text: str, terms: list[str] | None = None) -> bool:
+    from .tools import SECRET_RE
+
+    markers = re.search(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:ghp_|github_pat_|sk-)[A-Za-z0-9_-]{16,}|\b(?:AWS_SECRET_ACCESS_KEY|API_KEY|ACCESS_TOKEN|REFRESH_TOKEN|CLIENT_SECRET|PASSWORD)\b[\"']?\s*[:=]"
+        r"|\bAuthorization[\"']?\s*[:=]\s*[\"']?(?:Bearer|Basic)\s+\S+",
+        text,
+        re.IGNORECASE,
+    )
+    folded = text.casefold()
+    if terms is None:
+        terms = config.load_settings().sensitive_content_terms
+    return bool(
+        SECRET_RE.search(text) or markers or any(term.strip().casefold() in folded for term in terms if term.strip())
+    )
 
 
 def chunk_text(text: str, size: int = 900, overlap: int = 130) -> list[str]:
@@ -34,9 +52,15 @@ def chunk_text(text: str, size: int = 900, overlap: int = 130) -> list[str]:
     return out
 
 
-def extract_chunks(filename: str, data: bytes, cancel: Cancellation | None = None) -> list[tuple[int | None, int, str, list | None]]:
+def extract_chunks(
+    filename: str, data: bytes, cancel: Cancellation | None = None
+) -> list[tuple[int | None, int, str, list | None]]:
     cancel = cancel or Cancellation()
     name = Path(filename).name
+    from .capabilities.scopedfs import sensitive
+
+    if sensitive(Path(filename)):
+        raise ValueError("Sensitive document name excluded from indexing")
     suffix = Path(name).suffix.lower()
     if suffix not in FORMATS:
         raise ValueError("Only supported local document and source file formats are accepted")
@@ -66,6 +90,10 @@ def extract_chunks(filename: str, data: bytes, cancel: Cancellation | None = Non
         except UnicodeDecodeError as exc:
             raise ValueError("Text files must be UTF-8") from exc
 
+    terms = config.load_settings().sensitive_content_terms
+    if any(sensitive_content(content, terms) for _, content in pages):
+        raise ValueError("Sensitive document content excluded from indexing")
+
     chunks: list[tuple[int | None, int, str, list | None]] = []
     for page, content in pages:
         for item in chunk_text(content):
@@ -86,9 +114,11 @@ def extract_chunks(filename: str, data: bytes, cancel: Cancellation | None = Non
     return chunks
 
 
-def ingest_bytes(filename: str, data: bytes) -> dict:
+def ingest_bytes(filename: str, data: bytes, cancel: Cancellation | None = None) -> dict:
     name = Path(filename).name
-    chunks = extract_chunks(name, data)
+    chunks = extract_chunks(filename, data, cancel)
+    if cancel:
+        cancel.check()
     doc_id = storage.add_document(name, chunks)
     return {"id": doc_id, "name": name, "chunks": len(chunks)}
 
@@ -96,11 +126,18 @@ def ingest_bytes(filename: str, data: bytes) -> dict:
 def cosine(a: list[float], b: list[float]) -> float:
     if len(a) != len(b) or not a:
         return 0.0
-    norm = math.sqrt(sum(x*x for x in a) * sum(x*x for x in b))
-    return sum(x*y for x, y in zip(a, b)) / norm if norm else 0.0
+    norm = math.sqrt(sum(x * x for x in a) * sum(x * x for x in b))
+    return sum(x * y for x, y in zip(a, b)) / norm if norm else 0.0
 
 
-def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cancellation | None = None, query_vector: list[float] | None = None) -> list[dict]:
+def retrieve(
+    query: str,
+    top_k: int = 4,
+    *,
+    semantic: bool = True,
+    cancel: Cancellation | None = None,
+    query_vector: list[float] | None = None,
+) -> list[dict]:
     cancel = cancel or Cancellation()
     cancel.check()
     if not storage.has_documents():
@@ -113,10 +150,13 @@ def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cance
         except Cancelled:
             raise
         except InferenceError:
-            pass   # Continue with keyword retrieval while Ollama embed model is down.
+            pass  # Continue with keyword retrieval while Ollama embed model is down.
     scored = []
+    screening_terms = config.load_settings().sensitive_content_terms
     for row in storage.iter_chunks():
         cancel.check()
+        if sensitive_content(row["content"], screening_terms):
+            continue
         words = set(WORD_RE.findall(row["content"].lower()))
         lexical = len(terms & words) / max(1, len(terms))
         vector = json.loads(row["embedding"]) if row["embedding"] and q_vec else []
@@ -124,7 +164,7 @@ def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cance
         score = (0.35 * lexical + 0.65 * similarity) if q_vec and vector else lexical
         if score <= 0:
             continue
-        citation = f"{row['name']}"
+        citation = str(row.get("path") or row["name"])
         if row["page"]:
             citation += f" p.{row['page']}"
         citation += f" chunk {row['chunk_no']}"
@@ -132,4 +172,4 @@ def retrieve(query: str, top_k: int = 4, *, semantic: bool = True, cancel: Cance
         if len(scored) > 16:
             scored.sort(key=lambda item: item["score"], reverse=True)
             del scored[8:]
-    return sorted(scored, key=lambda x: x["score"], reverse=True)[:max(1, min(top_k, 8))]
+    return sorted(scored, key=lambda x: x["score"], reverse=True)[: max(1, min(top_k, 8))]

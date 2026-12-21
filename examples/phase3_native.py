@@ -1,4 +1,5 @@
 """Runnable trusted native SDK example. Uses an isolated synthetic database."""
+
 import json
 import os
 from dataclasses import asdict
@@ -26,11 +27,22 @@ def main():
             return result.data["sum"] - args["a"] == args["b"]
 
         tool = register_native(
-            namespace="example", name="add", description="Add two integers", version="1.0.0",
-            input_schema={"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
-                          "required": ["a", "b"], "additionalProperties": False},
+            namespace="example",
+            name="add",
+            description="Add two integers",
+            version="1.0.0",
+            input_schema={
+                "type": "object",
+                "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
+                "required": ["a", "b"],
+                "additionalProperties": False,
+            },
             output_schema={"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"]},
-            permission="system.read", handler=add, verifier=verify, capabilities=("arithmetic",), timeout=2,
+            permission="system.read",
+            handler=add,
+            verifier=verify,
+            capabilities=("arithmetic",),
+            timeout=2,
         )
         # Trusted user/application code grants only this exact registered tool.
         state.set_permission(tool, "once")

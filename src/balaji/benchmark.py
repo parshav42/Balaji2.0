@@ -1,4 +1,5 @@
 """Opt-in synthetic local inference measurements, with honest unavailable fields."""
+
 from __future__ import annotations
 
 import time
@@ -34,10 +35,15 @@ class MemorySampler:
             try:
                 info = process.info
                 name = (info["name"] or "").casefold()
-                if "ollama" not in name or info["memory_info"] is None:
+                if info["memory_info"] is None:
                     continue
-                if "llama_server" in name or "runner" in process.cmdline():
-                    runners.append(info["memory_info"].rss)
+                if name in {"llama-server", "llama_server"}:
+                    parent = process.parent()
+                    if not parent or "ollama" not in parent.name().casefold():
+                        continue
+                elif "ollama" not in name or "runner" not in process.cmdline():
+                    continue
+                runners.append(info["memory_info"].rss)
             except (psutil.Error, OSError):
                 continue
         if runners:
@@ -72,8 +78,11 @@ def _generate(prompt: str, turn: inference.Turn) -> dict:
         "time_to_first_token_seconds": first,
         "wall_generation_seconds": time.monotonic() - started,
         "provider_stats": asdict(stats) if stats else None,
-        "tokens_per_second": (stats.output_tokens / stats.eval_seconds
-                              if stats and stats.output_tokens is not None and stats.eval_seconds else None),
+        "tokens_per_second": (
+            stats.output_tokens / stats.eval_seconds
+            if stats and stats.output_tokens is not None and stats.eval_seconds
+            else None
+        ),
     }
 
 
@@ -116,9 +125,15 @@ def _cancellation_trial() -> dict:
             thread.join(timeout=8)
     if thread.is_alive():
         return {"status": "client cleanup exceeded measurement window", "cancellation_latency_seconds": None}
-    return {**outcome, "cancellation_latency_seconds": (time.monotonic() - cancelled_at
-            if cancelled_at is not None and outcome.get("status") == "client cancelled" else None),
-            "server_stopped_confirmed": False}
+    return {
+        **outcome,
+        "cancellation_latency_seconds": (
+            time.monotonic() - cancelled_at
+            if cancelled_at is not None and outcome.get("status") == "client cancelled"
+            else None
+        ),
+        "server_stopped_confirmed": False,
+    }
 
 
 def run(*, measure_cancellation: bool = False) -> dict:

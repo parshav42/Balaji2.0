@@ -1,4 +1,5 @@
 """Minimal native Qt orb, shared agent voice controller and secure local activation."""
+
 from __future__ import annotations
 
 import json
@@ -32,10 +33,17 @@ from .capabilities import load
 from .voice_session import VoiceSession, VoiceState
 
 COLORS = {
-    VoiceState.WAKE: "#f9a537", VoiceState.LISTENING: "#ef8b23", VoiceState.TRANSCRIBING: "#ffb554",
-    VoiceState.THINKING: "#7766df", VoiceState.EXECUTING: "#4586eb", VoiceState.SPEAKING: "#f28b25",
-    VoiceState.APPROVAL: "#eab53c", VoiceState.COMPLETED: "#40bd82", VoiceState.ERROR: "#e75753",
-    VoiceState.CANCELLED: "#a29a91", VoiceState.MUTED: "#aaa7a2",
+    VoiceState.WAKE: "#f9a537",
+    VoiceState.LISTENING: "#ef8b23",
+    VoiceState.TRANSCRIBING: "#ffb554",
+    VoiceState.THINKING: "#7766df",
+    VoiceState.EXECUTING: "#4586eb",
+    VoiceState.SPEAKING: "#f28b25",
+    VoiceState.APPROVAL: "#eab53c",
+    VoiceState.COMPLETED: "#40bd82",
+    VoiceState.ERROR: "#e75753",
+    VoiceState.CANCELLED: "#a29a91",
+    VoiceState.MUTED: "#aaa7a2",
 }
 
 
@@ -44,13 +52,19 @@ class Orb(QWidget):
     menu_requested = Signal(QPoint)
 
     def __init__(self):
-        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool |
-                         Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowDoesNotAcceptFocus)
+        super().__init__(
+            None,
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus,
+        )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         size = config.load_settings().orb_size
         self.setFixedSize(size, size)
+        self.nonactivating_surface = not QApplication.platformName().startswith("wayland")
         self.status = VoiceState.IDLE
         self.started = time.monotonic()
         self.timer = QTimer(self)
@@ -68,15 +82,17 @@ class Orb(QWidget):
             return
         settings = config.load_settings()
         area = screen.availableGeometry()
-        self.move(area.x() + int((area.width() - self.width()) * settings.orb_x),
-                  area.y() + int((area.height() - self.height()) * settings.orb_y))
+        self.move(
+            area.x() + int((area.width() - self.width()) * settings.orb_x),
+            area.y() + int((area.height() - self.height()) * settings.orb_y),
+        )
 
     def set_state(self, value: VoiceState) -> None:
         self.status = value
         self.started = time.monotonic()
         self.setAccessibleName(f"Balaji {value.value.replace('_', ' ')}")
         self.setToolTip(self.accessibleName())
-        if value == VoiceState.IDLE or value == VoiceState.MUTED:
+        if not self.nonactivating_surface or value == VoiceState.IDLE or value == VoiceState.MUTED:
             self.timer.stop()
             self.hide()
             return
@@ -93,7 +109,9 @@ class Orb(QWidget):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        phase = (time.monotonic() - self.started) * (3.7 if self.status in {VoiceState.THINKING, VoiceState.SPEAKING} else 2.5)
+        phase = (time.monotonic() - self.started) * (
+            3.7 if self.status in {VoiceState.THINKING, VoiceState.SPEAKING} else 2.5
+        )
         center = self.width() / 2
         radius = center - 2.5 + math.sin(phase) * 1.3
         if self.status in {VoiceState.APPROVAL, VoiceState.COMPLETED, VoiceState.ERROR}:
@@ -101,10 +119,15 @@ class Orb(QWidget):
         gradient = QRadialGradient(center - 5 + math.sin(phase) * 3, center - 8 + math.cos(phase) * 3, radius * 1.6)
         gradient.setColorAt(0, QColor("#fff9e9"))
         gradient.setColorAt(0.38, QColor(COLORS.get(self.status, "#ea8c2b")))
-        gradient.setColorAt(1, QColor("#60300f") if self.status in {VoiceState.LISTENING, VoiceState.SPEAKING, VoiceState.WAKE} else QColor("#273344"))
+        gradient.setColorAt(
+            1,
+            QColor("#60300f")
+            if self.status in {VoiceState.LISTENING, VoiceState.SPEAKING, VoiceState.WAKE}
+            else QColor("#273344"),
+        )
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(gradient)
-        painter.drawEllipse(QRectF(center-radius, center-radius, radius*2, radius*2))
+        painter.drawEllipse(QRectF(center - radius, center - radius, radius * 2, radius * 2))
         painter.end()
 
     def mousePressEvent(self, event):
@@ -131,8 +154,8 @@ class Orb(QWidget):
                 screen = self.screen()
                 area = screen.availableGeometry()
                 settings = config.load_settings()
-                settings.orb_x = max(0, min(1, (self.x()-area.x()) / max(1, area.width()-self.width())))
-                settings.orb_y = max(0, min(1, (self.y()-area.y()) / max(1, area.height()-self.height())))
+                settings.orb_x = max(0, min(1, (self.x() - area.x()) / max(1, area.width() - self.width())))
+                settings.orb_y = max(0, min(1, (self.y() - area.y()) / max(1, area.height() - self.height())))
                 config.save_settings(settings)
             self.press = None
 
@@ -188,17 +211,23 @@ class Controller(QWidget):
         self.tray_menu = QMenu()
         self.tray.setContextMenu(self.tray_menu)
         self.populate_menu(self.tray_menu)
-        self.tray.activated.connect(lambda reason: self.activate() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.tray.activated.connect(
+            lambda reason: self.activate() if reason == QSystemTrayIcon.ActivationReason.Trigger else None
+        )
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
         self.shortcut_worker = shortcuts.start(self.quit_event, self.command.emit, self.diagnostic.emit)
-        self.scheduler_worker = Thread(target=scheduler.service, args=(self.quit_event, self.reminder.emit), daemon=True)
+        self.scheduler_worker = Thread(
+            target=scheduler.service, args=(self.quit_event, self.reminder.emit), daemon=True
+        )
         self.scheduler_worker.start()
         QTimer.singleShot(100, self.idle)
 
     def idle(self):
         if self.quitting or self.paused or self.session.muted or self.worker and self.worker.is_alive():
             return
+        if self.session.status in {VoiceState.COMPLETED, VoiceState.CANCELLED}:
+            self.session.transition(VoiceState.IDLE)
         self.orb.set_state(VoiceState.IDLE)
         settings = config.load_settings()
         if settings.wake_enabled and settings.wake_model:
@@ -216,9 +245,15 @@ class Controller(QWidget):
 
         token = Cancellation()
         self.session.cancel = token
+
         def run():
-            answer = self.session.run(text, wake=wake, cancel=token)
+            try:
+                answer = self.session.run(text, wake=wake, cancel=token)
+            except Exception as exc:  # noqa: BLE001 - release the UI even after unexpected provider failures
+                self.session.transition(VoiceState.ERROR)
+                answer = f"Voice session failed ({type(exc).__name__}). Activate Balaji to retry."
             self.finished.emit(answer)
+
         self.worker = Thread(target=run, name="balaji-desktop-voice", daemon=True)
         self.worker.start()
 
@@ -233,7 +268,12 @@ class Controller(QWidget):
 
     def state_changed(self, status):
         if not self.quitting:
+            previous = self.orb.status
             self.orb.set_state(status)
+            if not self.orb.nonactivating_surface:
+                self.tray.setToolTip(f"Balaji · {status.value.replace('_', ' ')}")
+                if status == VoiceState.LISTENING and previous != VoiceState.LISTENING:
+                    self.notify("Balaji is listening.")
 
     def done(self, answer):
         self.worker = None
@@ -251,12 +291,22 @@ class Controller(QWidget):
             self.begin()
             return
         self.last_result = self.session.last_answer or answer
+        if (
+            self.last_result
+            and self.session.status != VoiceState.ERROR
+            and (not self.orb.nonactivating_surface or "Speech unavailable:" in self.last_result)
+        ):
+            self.notify(self.last_result)
         if self.session.status == VoiceState.ERROR:
             self.paused = True
             self.notify(answer)
         QTimer.singleShot(config.load_settings().orb_hide_ms, self.idle)
         if self.paused or self.session.muted:
-            QTimer.singleShot(config.load_settings().orb_hide_ms, self.orb.hide)
+            QTimer.singleShot(config.load_settings().orb_hide_ms, self.hide_if_inactive)
+
+    def hide_if_inactive(self):
+        if not self.worker:
+            self.orb.hide()
 
     def request_approval(self, pending):
         event = Event()
@@ -269,9 +319,13 @@ class Controller(QWidget):
         return decision[0]
 
     def popup(self, title, label):
-        dialog = QDialog(self.orb, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        dialog = QDialog(
+            self.orb, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+        )
         dialog.setWindowTitle(title)
-        dialog.setStyleSheet("QDialog{background:#fff6ea;border:1px solid #dfcbb5;border-radius:12px} QLabel{color:#433022} QPushButton{padding:7px 12px;color:#433022;background:#f6e4cf;border-radius:7px}")
+        dialog.setStyleSheet(
+            "QDialog{background:#fff6ea;border:1px solid #dfcbb5;border-radius:12px} QLabel{color:#433022} QPushButton{padding:7px 12px;color:#433022;background:#f6e4cf;border-radius:7px}"
+        )
         dialog.setFixedWidth(320)
         layout = QVBoxLayout(dialog)
         heading = QLabel(title)
@@ -283,8 +337,8 @@ class Controller(QWidget):
         layout.addWidget(body)
         dialog.adjustSize()
         screen = self.orb.screen().availableGeometry()
-        x = max(screen.left(), min(self.orb.x()-130, screen.right()-dialog.width()))
-        dialog.move(x, max(screen.top(), self.orb.y()-dialog.height()-12))
+        x = max(screen.left(), min(self.orb.x() - 130, screen.right() - dialog.width()))
+        dialog.move(x, max(screen.top(), self.orb.y() - dialog.height() - 12))
         return dialog, layout
 
     def approve_ui(self, request):
@@ -299,10 +353,12 @@ class Controller(QWidget):
         buttons = QHBoxLayout()
         for label, value in (("Deny", False), ("Allow once", True)):
             button = QPushButton(label)
+
             def choose(_checked=False, value=value):
                 decision[0] = value
                 event.set()
                 dialog.close()
+
             button.clicked.connect(choose)
             buttons.addWidget(button)
         layout.addLayout(buttons)
@@ -321,11 +377,13 @@ class Controller(QWidget):
         entry.setPlaceholderText("Ask Balaji…")
         layout.addWidget(entry)
         button = QPushButton("Send")
+
         def submit():
             text = entry.text().strip()
             if text:
                 dialog.close()
                 self.begin(text)
+
         button.clicked.connect(submit)
         entry.returnPressed.connect(submit)
         layout.addWidget(button)
@@ -334,7 +392,12 @@ class Controller(QWidget):
         layout.addWidget(copy)
         if self.last_result.startswith("Saved document "):
             button = QPushButton("Open generated file")
-            button.clicked.connect(lambda: (dialog.close(), self.begin("/open-file " + self.last_result.removeprefix("Saved document ").rstrip("."))))
+            button.clicked.connect(
+                lambda: (
+                    dialog.close(),
+                    self.begin("/open-file " + self.last_result.removeprefix("Saved document ").rstrip(".")),
+                )
+            )
             layout.addWidget(button)
         dialog.adjustSize()
         dialog.show()
@@ -345,7 +408,9 @@ class Controller(QWidget):
             self.tray.showMessage("Balaji", text[:300], QSystemTrayIcon.MessageIcon.Information, 3500)
         else:
             try:
-                subprocess.Popen(["notify-send", "Balaji", text[:300]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.Popen(
+                    ["notify-send", "Balaji", text[:300]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
             except OSError:
                 pass
 
@@ -360,7 +425,7 @@ class Controller(QWidget):
         if self.pending:
             self.pending.reject()
         self.orb.set_state(VoiceState.CANCELLED)
-        QTimer.singleShot(500, self.orb.hide)
+        QTimer.singleShot(500, self.hide_if_inactive)
 
     def mute(self):
         self.session.muted = not self.session.muted
@@ -382,7 +447,12 @@ class Controller(QWidget):
         self.idle()
 
     def dashboard(self):
-        subprocess.Popen([sys.executable, "-m", "balaji", "dashboard"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        subprocess.Popen(
+            [sys.executable, "-m", "balaji", "dashboard"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
     def settings_ui(self):
         settings = config.load_settings()
@@ -399,6 +469,7 @@ class Controller(QWidget):
         model.setPlaceholderText("Trained local ONNX model path")
         layout.addWidget(model)
         save = QPushButton("Save")
+
         def commit():
             current = config.load_settings()
             current.orb_size = size.value()
@@ -411,6 +482,7 @@ class Controller(QWidget):
             self.paused = False
             dialog.close()
             QTimer.singleShot(300, self.idle)
+
         save.clicked.connect(commit)
         layout.addWidget(save)
         self.dialog = dialog
@@ -418,10 +490,17 @@ class Controller(QWidget):
         dialog.show()
 
     def populate_menu(self, menu):
-        items = [("Activate Balaji", self.activate), ("Unmute microphone" if self.session.muted else "Mute microphone", self.mute),
-                 ("Pause assistant", self.pause), ("Resume assistant", self.resume), ("Open dashboard", self.dashboard),
-                 ("Settings", self.settings_ui), ("Diagnostics", lambda: self.notify(self.shortcut_status)),
-                 ("Stop current task", self.stop), ("Exit Balaji", self.shutdown)]
+        items = [
+            ("Activate Balaji", self.activate),
+            ("Unmute microphone" if self.session.muted else "Mute microphone", self.mute),
+            ("Pause assistant", self.pause),
+            ("Resume assistant", self.resume),
+            ("Open dashboard", self.dashboard),
+            ("Settings", self.settings_ui),
+            ("Diagnostics", lambda: self.notify(self.shortcut_status)),
+            ("Stop current task", self.stop),
+            ("Exit Balaji", self.shutdown),
+        ]
         for title, callback in items:
             action = QAction(title, menu)
             action.triggered.connect(callback)
@@ -431,13 +510,26 @@ class Controller(QWidget):
         self.tray_menu.popup(point)
 
     def handle(self, command):
-        actions = {"activate": self.activate, "stop": self.stop, "quit": self.shutdown, "mute": self.mute, "dashboard": self.dashboard}
+        actions = {
+            "activate": self.activate,
+            "stop": self.stop,
+            "quit": self.shutdown,
+            "mute": self.mute,
+            "dashboard": self.dashboard,
+        }
         if command in actions:
             actions[command]()
 
     def ipc(self, command: str) -> dict:
         if command == "status":
-            return {"running": True, "voice": self.session.status.value, "muted": self.session.muted, "shortcut": self.shortcut_status}
+            return {
+                "running": True,
+                "voice": self.session.status.value,
+                "muted": self.session.muted,
+                "shortcut": self.shortcut_status,
+                "platform": QApplication.platformName(),
+                "orb_supported": self.orb.nonactivating_surface,
+            }
         self.command.emit(command)
         return {"accepted": True}
 
@@ -452,7 +544,6 @@ class Controller(QWidget):
 
 def run() -> int:
     storage.init_db()
-    state_recover()
     load()
     controller: Controller | None = None
 
@@ -460,6 +551,7 @@ def run() -> int:
         return controller.ipc(command) if controller else {"running": False, "starting": True}
 
     with desktop_ipc.serve(ipc):
+        state_recover()
         existing = QApplication.instance()
         app = existing if isinstance(existing, QApplication) else QApplication(["balaji"])
         app.setQuitOnLastWindowClosed(False)

@@ -1,8 +1,10 @@
 """The installable Balaji command line."""
+
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -19,12 +21,19 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"Balaji AI {__version__}")
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("desktop", help="Run the native desktop orb in the foreground")
-    for command, help_text in (("start", "Start the graphical assistant"), ("stop", "Stop the graphical assistant"),
-                               ("activate", "Activate the graphical assistant"), ("stop-task", "Emergency cancellation"),
-                               ("dashboard", "Open the secondary local dashboard"), ("uninstall", "Remove user startup integration")):
+    for command, help_text in (
+        ("start", "Start the graphical assistant"),
+        ("stop", "Stop the graphical assistant"),
+        ("activate", "Activate the graphical assistant"),
+        ("stop-task", "Emergency cancellation"),
+        ("dashboard", "Open the secondary local dashboard"),
+        ("uninstall", "Remove user startup integration"),
+    ):
         sub.add_parser(command, help=help_text)
     autostart = sub.add_parser("autostart", help="Explicitly manage graphical login startup")
     autostart.add_argument("action", choices=["enable", "disable"])
+    supervisor = sub.add_parser("desktop-service", help="Prepare optional supervised desktop unit")
+    supervisor.add_argument("action", choices=["install", "remove"])
     service = sub.add_parser("service", help="Prepare optional systemd user scheduler unit")
     service.add_argument("action", choices=["install", "remove"])
     schedule = sub.add_parser("schedule", help="Manage persistent reminders and scheduled local workflows")
@@ -35,7 +44,9 @@ def _parser() -> argparse.ArgumentParser:
     schedule.add_argument("--missed", choices=["run", "skip"], default="run")
     schedule.add_argument("--inputs", default="{}")
     setup_parser = sub.add_parser("setup", help="guided hardware-aware configuration")
-    setup_parser.add_argument("--desktop", action="store_true", help="include optional speech and desktop configuration")
+    setup_parser.add_argument(
+        "--desktop", action="store_true", help="include optional speech and desktop configuration"
+    )
     sub.add_parser("chat", help="interactive terminal assistant")
     sub.add_parser("status", help="show local runtime and setup status")
     doctor = sub.add_parser("doctor", help="diagnose hardware and local dependencies")
@@ -43,7 +54,9 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("config", help="show saved settings and data locations")
     benchmark = sub.add_parser("benchmark", help="measure local inference with synthetic prompts")
     benchmark.add_argument("--cancel", action="store_true", help="also measure client cancellation and verify recovery")
-    models = sub.add_parser("models", help="inspect and select local models").add_subparsers(dest="model_command", required=True)
+    models = sub.add_parser("models", help="inspect and select local models").add_subparsers(
+        dest="model_command", required=True
+    )
     models.add_parser("list", help="list known and installed models")
     install_model = models.add_parser("install", help="Install an explicitly approved reviewed local model")
     install_model.add_argument("name")
@@ -56,30 +69,40 @@ def _parser() -> argparse.ArgumentParser:
     voice.add_argument("--hands-free", action="store_true", help="Listen for the configured wake model")
     voice.add_argument("--seconds", type=int, default=5)
     voice.add_argument("--listen-only", action="store_true")
+    voice.add_argument("--debug", action="store_true", help="show live pipeline diagnostics; do not retain audio")
     voice.add_argument("--say", help="speak text through the local voice engine")
     voice_config = sub.add_parser("voice-config", help="Configure local speech and wake word")
     voice_config.add_argument("--language", choices=["en", "hi", "mr", "auto"])
+    voice_config.add_argument("--app-hints", choices=["on", "off"], help="Hint common desktop names to English Whisper")
     voice_config.add_argument("--wake-model")
+    voice_config.add_argument("--whisper-model")
     voice_config.add_argument("--wake", choices=["on", "off"])
     voice_config.add_argument("--phrase")
     voice_config.add_argument("--microphone")
     voice_config.add_argument("--voice")
     voice_config.add_argument("--speed", type=float)
-    voice_config.add_argument("--barge-in-headset", choices=["on", "off"], help="Enable wake interruption while wearing headphones")
+    voice_config.add_argument(
+        "--barge-in-headset", choices=["on", "off"], help="Enable wake interruption while wearing headphones"
+    )
+    voice_models = sub.add_parser("voice-models", help="Discover and explicitly install a reviewed local Piper voice")
+    voice_models.add_argument("action", choices=["list", "install"])
+    voice_models.add_argument("name", nargs="?", default="en_US-ljspeech-medium")
     web = sub.add_parser("web", help="start the local dashboard")
     web.add_argument("--port", type=int, default=8000, choices=range(1, 65536), metavar="PORT")
     workflow = sub.add_parser("workflow", help="Register and run declarative local workflows")
     workflow.add_argument("action", choices=["list", "add", "run"])
     workflow.add_argument("value", nargs="?")
     workflow.add_argument("--inputs", default="{}")
-    browser_config = sub.add_parser("browser-config", help="Approve exact browser origins and configure dedicated profile")
+    browser_config = sub.add_parser(
+        "browser-config", help="Approve exact browser origins and configure dedicated profile"
+    )
     browser_config.add_argument("action", choices=["list", "add", "remove", "headless", "executable", "search"])
     browser_config.add_argument("value", nargs="?")
     memory_config = sub.add_parser("memory-config", help="Configure optional recall and episodic memory")
     memory_config.add_argument("--recall", choices=["on", "off"])
     memory_config.add_argument("--episodes", choices=["on", "off"])
     index = sub.add_parser("index", help="Manage explicitly approved document indexing")
-    index.add_argument("action", choices=["list", "add", "remove", "sync"])
+    index.add_argument("action", choices=["list", "add", "remove", "sync", "sensitive", "quarantine"])
     index.add_argument("path", nargs="?")
     scope = sub.add_parser("scope", help="Manage approved filesystem directories")
     scope.add_argument("action", choices=["list", "add", "remove"])
@@ -105,6 +128,8 @@ def _status(settings: config.Settings) -> dict:
         installed = True
     except InferenceError:
         installed = False
+    from .desktop_commands import status as desktop_status
+
     snapshot = hardware.resources()
     profile = profile_for(snapshot.total_ram)
     return {
@@ -129,6 +154,7 @@ def _status(settings: config.Settings) -> dict:
         "database": str(config.DB_PATH),
         "database_exists": config.DB_PATH.is_file(),
         "speech": setup.voice_readiness(),
+        "desktop": desktop_status(),
     }
 
 
@@ -138,23 +164,38 @@ def _doctor(settings: config.Settings, as_json: bool) -> int:
     from importlib.util import find_spec
 
     status["mcp_sdk_available"] = find_spec("mcp") is not None
-    from .desktop_commands import status as desktop_status
+    from .desktop_commands import dependencies
 
-    status["desktop"] = desktop_status()
+    status["desktop_dependencies"] = dependencies()
     status["wake_model_configured"] = bool(settings.wake_model)
     spec, fits = recommend(report, {model["name"] for model in status["installed_models"]})
     if as_json:
-        print(json.dumps({"hardware": hardware.describe(report), "status": status,
-                          "recommended_model": spec.name, "fits_now": fits}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "hardware": hardware.describe(report),
+                    "status": status,
+                    "recommended_model": spec.name,
+                    "fits_now": fits,
+                },
+                indent=2,
+            )
+        )
     else:
         setup.show_hardware(report)
         print(f"Setup: {'complete' if status['setup_complete'] else 'pending'}")
-        print(f"Ollama: {'running' if status['ollama_running'] else 'unavailable'}; executable: {status['ollama_binary'] or 'missing'}")
+        print(
+            f"Ollama: {'running' if status['ollama_running'] else 'unavailable'}; executable: {status['ollama_binary'] or 'missing'}"
+        )
         print(f"Configured model: {config.MODEL}; {'installed' if status['model_installed'] else 'unavailable'}")
-        print(f"Recommended model: {spec.name}; {'fits estimated available memory' if fits else 'close other apps before inference'}")
+        print(
+            f"Recommended model: {spec.name}; {'fits estimated available memory' if fits else 'close other apps before inference'}"
+        )
         print(f"Network preference: {settings.network_mode}; internet connectivity: {status['internet_connectivity']}")
         print(f"MCP SDK: {'available' if status['mcp_sdk_available'] else 'missing'}")
-        print("Speech:", ", ".join(f"{key} {'ready' if value else 'missing'}" for key, value in status["speech"].items()))
+        print(
+            "Speech:", ", ".join(f"{key} {'ready' if value else 'missing'}" for key, value in status["speech"].items())
+        )
         print(f"Local database: {config.DB_PATH} ({'exists' if status['database_exists'] else 'not yet initialized'})")
         if not status["model_installed"] or not settings.setup_complete:
             print("Run balaji setup to configure missing components.")
@@ -170,7 +211,9 @@ def _models(args: argparse.Namespace, settings: config.Settings) -> int:
             raise ValueError("Use a reviewed catalog model in a download-enabled mode.")
         if hardware.detect().free_model_disk < spec.download_bytes + 256 * hardware.MIB:
             raise ValueError("Insufficient estimated free disk space.")
-        if input(f"Download {spec.name} ({setup.gib(spec.download_bytes)}) from the official registry? [y/N] ").strip().lower() not in {"y", "yes"}:
+        if input(
+            f"Download {spec.name} ({setup.gib(spec.download_bytes)}) from the official registry? [y/N] "
+        ).strip().lower() not in {"y", "yes"}:
             return 1
         with runtime.ollama_session(settings) as running:
             if not running:
@@ -200,7 +243,13 @@ def _models(args: argparse.Namespace, settings: config.Settings) -> int:
     if args.model_command == "list":
         for model in catalog().models:
             marker = "*" if config.MODEL == model.name else " "
-            state = "verified installed" if runtime.model_verified(model, installed) else "installed, digest differs" if model.name in names else "not installed"
+            state = (
+                "verified installed"
+                if runtime.model_verified(model, installed)
+                else "installed, digest differs"
+                if model.name in names
+                else "not installed"
+            )
             print(f"{marker} {model.name:15} {setup.gib(model.download_bytes):>10}  {state}")
         for name in sorted(names - {model.name for model in catalog().models}):
             print(f"  {name} (installed locally; outside reviewed catalog)")
@@ -227,7 +276,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         settings = config.load_settings()
         config.apply_settings(settings)
-        if args.command in {"start", "stop", "activate", "stop-task", "dashboard", "autostart", "service", "uninstall"}:
+        if args.command in {
+            "start",
+            "stop",
+            "activate",
+            "stop-task",
+            "dashboard",
+            "autostart",
+            "service",
+            "desktop-service",
+            "uninstall",
+        }:
             from . import desktop_commands, desktop_ipc
 
             if args.command == "start":
@@ -235,11 +294,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.command in {"stop", "activate", "stop-task"}:
                 if args.command == "activate" and not desktop_commands.status().get("running"):
                     desktop_commands.start()
-                print(json.dumps(desktop_ipc.send({"stop": "quit", "activate": "activate", "stop-task": "stop"}[args.command])))
+                print(
+                    json.dumps(
+                        desktop_ipc.send({"stop": "quit", "activate": "activate", "stop-task": "stop"}[args.command])
+                    )
+                )
             elif args.command == "dashboard":
                 desktop_commands.dashboard()
             elif args.command == "autostart":
                 print(desktop_commands.autostart(args.action == "enable"))
+            elif args.command == "desktop-service":
+                print(desktop_commands.desktop_service_file(args.action == "install"))
             elif args.command == "service":
                 print(desktop_commands.service_file(args.action == "install"))
                 print("Run systemctl --user daemon-reload; enable the scheduler unit explicitly if desired.")
@@ -248,7 +313,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     desktop_ipc.send("quit")
                 desktop_commands.autostart(False)
                 desktop_commands.service_file(False)
-                print("Startup integration removed. Run pip uninstall balaji-ai to remove the Python package. Local data is retained.")
+                desktop_commands.desktop_service_file(False)
+                print(
+                    "Startup integration removed. Run pip uninstall balaji-ai to remove the Python package. Local data is retained."
+                )
             return 0
         if args.command == "schedule":
             import subprocess
@@ -289,11 +357,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif not args.at:
                 raise ValueError("Provide --at with an ISO date and local or offset time.")
             elif args.action == "add":
-                outcome = dispatcher.invoke("schedule__reminder", {"title": args.value, "due": args.at, "recurrence": args.repeat, "missed": args.missed},
-                                            state.local_caller("schedule-cli"), approval=approve_in_terminal)
+                outcome = dispatcher.invoke(
+                    "schedule__reminder",
+                    {"title": args.value, "due": args.at, "recurrence": args.repeat, "missed": args.missed},
+                    state.local_caller("schedule-cli"),
+                    approval=approve_in_terminal,
+                )
                 print(outcome.text)
                 return 0 if outcome.ok else 1
-            elif approve_in_terminal("Schedule exact workflow", {"workflow": args.value, "due": args.at, "recurrence": args.repeat, "inputs": args.inputs}):
+            elif approve_in_terminal(
+                "Schedule exact workflow",
+                {"workflow": args.value, "due": args.at, "recurrence": args.repeat, "inputs": args.inputs},
+            ):
                 print(scheduler.add_workflow(args.value, args.at, json.loads(args.inputs), args.repeat, args.missed))
             return 0
         if args.command == "workflow":
@@ -314,7 +389,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     raise ValueError("Workflow definition too large.")
                 print(workflows.register(json.loads(path.read_text())))
             else:
-                outcome = workflows.run(args.value, json.loads(args.inputs), state.local_caller("workflow"), approval=approve_in_terminal)
+                outcome = workflows.run(
+                    args.value, json.loads(args.inputs), state.local_caller("workflow"), approval=approve_in_terminal
+                )
                 print(outcome.text)
                 return 0 if outcome.ok else 1
             return 0
@@ -340,18 +417,53 @@ def main(argv: Sequence[str] | None = None) -> int:
                 config.save_settings(settings)
             else:
                 from pathlib import Path
+
                 executable = Path(args.value).expanduser().resolve(strict=True)
                 if not executable.is_file():
                     raise ValueError("Choose an existing browser executable.")
                 settings.browser_executable = str(executable)
                 config.save_settings(settings)
             return 0
+        if args.command == "voice-models":
+            from . import voice
+
+            if args.action == "list":
+                print(json.dumps(voice.installed_voices(), indent=2))
+                return 0
+            if args.name != "en_US-ljspeech-medium":
+                raise ValueError(
+                    "Choose the reviewed en_US-ljspeech-medium voice or configure an existing local voice."
+                )
+            if settings.network_mode == "restricted":
+                raise ValueError("Restricted mode blocks model downloads.")
+            if input(f"Download reviewed Piper voice {args.name} from upstream? [y/N] ").strip().lower() not in {
+                "y",
+                "yes",
+            }:
+                return 1
+            voice.install_voice(args.name)
+            settings.voice_name = args.name
+            config.save_settings(settings)
+            print("Piper voice installed and local synthesis validated.")
+            return 0
         if args.command == "voice-config":
-            updates = {"voice_language": args.language, "wake_model": args.wake_model, "wake_phrase": args.phrase,
-                       "microphone": args.microphone, "voice_name": args.voice, "speaking_speed": args.speed,
-                       "wake_enabled": args.wake == "on" if args.wake is not None else None,
-                       "voice_barge_in": args.barge_in_headset == "on" if args.barge_in_headset is not None else None}
-            config.save_settings(config.Settings.model_validate(settings.model_dump() | {k: v for k, v in updates.items() if v is not None}))
+            updates = {
+                "voice_language": args.language,
+                "voice_app_hints": args.app_hints == "on" if args.app_hints is not None else None,
+                "whisper_model": args.whisper_model,
+                "wake_model": args.wake_model,
+                "wake_phrase": args.phrase,
+                "microphone": args.microphone,
+                "voice_name": args.voice,
+                "speaking_speed": args.speed,
+                "wake_enabled": args.wake == "on" if args.wake is not None else None,
+                "voice_barge_in": args.barge_in_headset == "on" if args.barge_in_headset is not None else None,
+            }
+            config.save_settings(
+                config.Settings.model_validate(
+                    settings.model_dump() | {k: v for k, v in updates.items() if v is not None}
+                )
+            )
             print("Voice settings saved.")
             return 0
         if args.command == "memory-config":
@@ -372,8 +484,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             load()
             if args.action == "list":
                 print(json.dumps(settings.index_roots, indent=2))
+            elif args.action in {"sensitive", "quarantine"}:
+                from .capabilities.documents import sensitive_index_ids
+
+                identifiers = sensitive_index_ids()
+                print(f"Sensitive index records detected: {len(identifiers)} (IDs only): {identifiers[:500]}")
+                if args.action == "quarantine" and identifiers:
+                    quarantine_result = dispatcher.invoke(
+                        "documents__quarantine_index",
+                        {"ids": identifiers[:500]},
+                        state.local_caller(),
+                        approval=approve_in_terminal,
+                    )
+                    print(quarantine_result.text)
+                    return 0 if quarantine_result.ok else 1
             elif args.action == "sync":
-                index_result = dispatcher.invoke("documents__sync_index", {"root": args.path} if args.path else {}, state.local_caller(), approval=approve_in_terminal)
+                index_result = dispatcher.invoke(
+                    "documents__sync_index",
+                    {"root": args.path} if args.path else {},
+                    state.local_caller(),
+                    approval=approve_in_terminal,
+                )
                 print(index_result.text)
                 return 0 if index_result.ok else 1
             elif not args.path:
@@ -419,8 +550,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(_status(settings), indent=2))
             return 0
         if args.command == "config":
-            print(json.dumps({"settings": settings.model_dump(), "effective_model": config.MODEL,
-                              "settings_path": str(config.SETTINGS_PATH), "database": str(config.DB_PATH)}, indent=2))
+            print(
+                json.dumps(
+                    {
+                        "settings": settings.model_dump(),
+                        "effective_model": config.MODEL,
+                        "settings_path": str(config.SETTINGS_PATH),
+                        "database": str(config.DB_PATH),
+                    },
+                    indent=2,
+                )
+            )
             return 0
         if args.command == "models":
             return _models(args, settings)
@@ -429,15 +569,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             return run_mcp(args)
         if args.command in {"offline", "online"}:
-            settings.network_mode = "online" if args.command == "online" else "restricted" if args.restricted else "offline"
+            settings.network_mode = (
+                "online" if args.command == "online" else "restricted" if args.restricted else "offline"
+            )
             config.save_settings(settings)
             print(f"Network preference saved: {settings.network_mode}.")
             return 0
         if args.command == "desktop":
-            from .desktop_commands import available
+            from .desktop_commands import available, desktop_environment
 
             if not available():
                 raise ValueError("Install the desktop extra in a graphical session, or use balaji chat.")
+            env = desktop_environment(settings)
+            if env.get("QT_QPA_PLATFORM") != os.getenv("QT_QPA_PLATFORM") or env.get("LD_LIBRARY_PATH") != os.getenv(
+                "LD_LIBRARY_PATH"
+            ):
+                os.execve(sys.executable, [sys.executable, "-m", "balaji", "desktop"], env)
             from .desktop import run as desktop_run
 
             with runtime.ollama_session(settings):
@@ -460,6 +607,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             if desktop_commands.available():
                 print(json.dumps(desktop_commands.start()))
                 return 0
+        if args.command == "voice" and args.debug:
+            from . import storage, voice
+            from .mcp import state
+            from .voice_session import VoiceSession
+
+            if not sys.stdin.isatty():
+                raise ValueError("Voice debug mode requires an interactive terminal.")
+            os.environ["BALAJI_VOICE_DEBUG"] = "1"
+            storage.init_db()
+            state.recover()
+            controller = VoiceSession(
+                lambda value: print(f"[voice-state] {value.value}", flush=True),
+                lambda pending: voice.approve_in_terminal(pending["tool_name"], pending["arguments"]),
+            )
+            print("Voice debug mode: press Enter, speak one command, then wait for the spoken result.")
+            print("Diagnostics include transcript and routing only; raw microphone audio is not retained.")
+            try:
+                while input("[Enter: listen | q: quit] > ").strip().casefold() not in {"q", "quit", "exit"}:
+                    print(f"Balaji: {controller.run()}", flush=True)
+            except KeyboardInterrupt:
+                print("\nVoice debug mode stopped.")
+            return 0
         with ExitStack() as stack:
             from .mcp.client import close_all
 
@@ -491,8 +660,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     storage.init_db()
                     if not settings.wake_enabled or not settings.wake_model:
                         raise ValueError("Configure and explicitly enable a local wake model using voice-config first.")
-                    controller = VoiceSession(lambda value: print(value.value, flush=True),
-                                              lambda pending: voice.approve_in_terminal(pending["tool_name"], pending["arguments"]))
+                    controller = VoiceSession(
+                        lambda value: print(value.value, flush=True),
+                        lambda pending: voice.approve_in_terminal(pending["tool_name"], pending["arguments"]),
+                    )
                     while True:
                         print(controller.run(wake=not controller.barge_in_requested), flush=True)
                         if controller.status in {VoiceState.ERROR, VoiceState.CANCELLED}:

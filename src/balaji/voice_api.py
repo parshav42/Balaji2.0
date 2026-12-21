@@ -1,4 +1,5 @@
 """Bounded, local-only speech routes for the dashboard."""
+
 from __future__ import annotations
 
 import logging
@@ -92,10 +93,15 @@ def transcribe_audio(data: bytes, input_format: str) -> str:
         try:
             voice.convert_audio(source, wav, input_format=input_format, max_seconds=MAX_AUDIO_SECONDS)
         except voice.VoiceProcessError as exc:
-            raise HTTPException(422, "Could not decode the recording. Try recording again or use a different browser.") from exc
+            raise HTTPException(
+                422, "Could not decode the recording. Try recording again or use a different browser."
+            ) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        transcript = voice.transcribe(wav, root / "transcript")
+        try:
+            transcript = voice.transcribe(wav, root / "transcript")
+        except voice.UncertainSpeech as exc:
+            raise HTTPException(422, str(exc)) from exc
         if not transcript or transcript.casefold() == "[blank_audio]":
             raise HTTPException(422, "No speech was detected. Check your microphone and try again.")
         return transcript
@@ -108,10 +114,23 @@ def synthesize_audio(message: str) -> bytes:
         return wav.read_bytes()
 
 
-@router.post("/transcribe", openapi_extra={"requestBody": {"required": True, "content": {
-    "multipart/form-data": {"schema": {"type": "object", "required": ["file"],
-                                       "properties": {"file": {"type": "string", "format": "binary"}}}}
-}}})
+@router.post(
+    "/transcribe",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                }
+            },
+        }
+    },
+)
 async def transcribe(request: Request) -> dict[str, str]:
     content_type = request.headers.get("content-type", "")
     if content_type.partition(";")[0].strip().lower() != "multipart/form-data":

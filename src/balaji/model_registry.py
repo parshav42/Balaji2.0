@@ -1,4 +1,5 @@
 """Verified upstream catalog and conservative hardware-based recommendations."""
+
 from __future__ import annotations
 
 from importlib.resources import files
@@ -57,9 +58,12 @@ def recommend(hardware: Hardware, installed: set[str] | None = None) -> tuple[Mo
     # Allow for integrated graphics and reserved RAM on nominal 4/8/16 GB computers.
     vram = max((gpu.total_vram or 0 for gpu in hardware.gpus), default=0)
     candidates = [
-        model for model in models
-        if (hardware.total_ram >= model.ram_gib * GIB * 0.85
-            or (hardware.total_ram >= 3 * GIB and vram >= model.estimated_runtime_bytes))
+        model
+        for model in models
+        if (
+            hardware.total_ram >= model.ram_gib * GIB * 0.85
+            or (hardware.total_ram >= 3 * GIB and vram >= model.estimated_runtime_bytes)
+        )
         and (model.name in installed or hardware.free_model_disk >= model.download_bytes + 256 * MIB)
     ]
     fitting = [model for model in candidates if fits_now(model, hardware)]

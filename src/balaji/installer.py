@@ -1,4 +1,5 @@
 """Explicitly approved, verified Linux Ollama archive installation without elevation."""
+
 from __future__ import annotations
 
 import hashlib
@@ -17,8 +18,14 @@ from . import config
 from .hardware import free_disk
 
 RELEASE_URL = "https://api.github.com/repos/ollama/ollama/releases/latest"
-PUBLIC_HOSTS = {"api.github.com", "github.com", "release-assets.githubusercontent.com",
-                "objects.githubusercontent.com", "github-releases.githubusercontent.com", "registry.ollama.ai"}
+PUBLIC_HOSTS = {
+    "api.github.com",
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "registry.ollama.ai",
+}
 
 
 class InstallError(RuntimeError):
@@ -66,14 +73,18 @@ def release_info() -> Release:
         digest = asset["digest"].removeprefix("sha256:")
         url = asset["browser_download_url"]
         size = int(asset["size"])
-        if (not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version)
-                or not re.fullmatch(r"[a-f0-9]{64}", digest)
-                or not url.startswith(f"https://github.com/ollama/ollama/releases/download/{version}/")
-                or size <= 0):
+        if (
+            not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version)
+            or not re.fullmatch(r"[a-f0-9]{64}", digest)
+            or not url.startswith(f"https://github.com/ollama/ollama/releases/download/{version}/")
+            or size <= 0
+        ):
             raise ValueError("invalid release metadata")
         return Release(version, url, size, digest)
     except (OSError, ValueError, TypeError, KeyError, StopIteration, AttributeError) as exc:
-        raise InstallError("Could not retrieve a checksummed stable Ollama release. Check connectivity and retry setup.") from exc
+        raise InstallError(
+            "Could not retrieve a checksummed stable Ollama release. Check connectivity and retry setup."
+        ) from exc
 
 
 def check_registry_manifest(model_name: str, expected_digest: str) -> None:
@@ -81,7 +92,9 @@ def check_registry_manifest(model_name: str, expected_digest: str) -> None:
 
     tag = model_name.partition(":")[2]
     try:
-        with _open_public(catalog().registry + tag, {"Accept": "application/vnd.docker.distribution.manifest.v2+json"}, timeout=10) as response:
+        with _open_public(
+            catalog().registry + tag, {"Accept": "application/vnd.docker.distribution.manifest.v2+json"}, timeout=10
+        ) as response:
             actual = hashlib.sha256(response.read(1024 * 1024)).hexdigest()
     except OSError as exc:
         raise InstallError("The public model registry is unreachable. Retry when connected.") from exc

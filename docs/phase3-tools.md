@@ -37,20 +37,34 @@ from balaji.mcp.types import Outcome
 
 storage.init_db()
 
+
 def calculate(args, cancel):
     cancel.check()
     return Outcome("success", "Calculation completed.", {"sum": args["a"] + args["b"]})
+
 
 def verify(args, result, cancel):
     cancel.check()
     return result.data["sum"] - args["a"] == args["b"]
 
+
 tool = register_native(
-    namespace="example", name="add", version="1.0.0", description="Add two integers",
-    input_schema={"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
-                  "required": ["a", "b"], "additionalProperties": False},
+    namespace="example",
+    name="add",
+    version="1.0.0",
+    description="Add two integers",
+    input_schema={
+        "type": "object",
+        "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
+        "required": ["a", "b"],
+        "additionalProperties": False,
+    },
     output_schema={"type": "object", "properties": {"sum": {"type": "integer"}}, "required": ["sum"]},
-    permission="system.read", handler=calculate, verifier=verify, timeout=2, capabilities=("arithmetic",),
+    permission="system.read",
+    handler=calculate,
+    verifier=verify,
+    timeout=2,
+    capabilities=("arithmetic",),
 )
 # Explicit operator authorization in trusted host code.
 state.set_permission(tool, "once")

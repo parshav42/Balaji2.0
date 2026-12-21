@@ -1,4 +1,5 @@
 """Cancellable direct loopback HTTP, with separate connection and generation deadlines."""
+
 from __future__ import annotations
 
 import http.client
@@ -50,8 +51,11 @@ class Deadline:
         while not self.closed.is_set():
             now = time.monotonic()
             stage = "first response" if self.last_activity is None else "idle response"
-            deadline = (self.started + self.timeouts.first if self.last_activity is None
-                        else self.last_activity + self.timeouts.idle)
+            deadline = (
+                self.started + self.timeouts.first
+                if self.last_activity is None
+                else self.last_activity + self.timeouts.idle
+            )
             total = self.started + self.timeouts.total
             if min(deadline, total) <= now:
                 self.expired = "total generation" if total <= now else stage
@@ -79,24 +83,42 @@ class Deadline:
 def _http_error(status: int, detail: str) -> InferenceError:
     # Classify known errors without returning raw provider text (which may echo input).
     lower = detail.casefold()
-    if any(marker in lower for marker in ("out of memory", "requires more system memory",
-                                          "not enough memory", "failed to allocate", "unable to allocate")):
+    if any(
+        marker in lower
+        for marker in (
+            "out of memory",
+            "requires more system memory",
+            "not enough memory",
+            "failed to allocate",
+            "unable to allocate",
+        )
+    ):
         return InsufficientResources("Ollama reported insufficient memory. Close other apps or select a smaller model.")
     if status == 404 or any(marker in lower for marker in ("model not found", "model is not installed")):
         return ModelUnavailable("The local model is unavailable. Select an installed model.")
     if status == 429 or status == 503:
         return Busy("Local Ollama is busy. Try again shortly.")
-    if status in {200, 400, 500} and any(marker in lower for marker in (
-            "does not support tools", "does not support chat", "does not support completion", "not a completion model")):
+    if status in {200, 400, 500} and any(
+        marker in lower
+        for marker in (
+            "does not support tools",
+            "does not support chat",
+            "does not support completion",
+            "not a completion model",
+        )
+    ):
         return IncompatibleModel("The local model cannot handle this request. Choose a compatible model.")
     if 300 <= status < 400:
         return InvalidResponse("The local inference service attempted a redirect. Check its configuration.")
-    return InvalidResponse(f"The local inference service returned an error (HTTP {status}). Check Ollama and try again.")
+    return InvalidResponse(
+        f"The local inference service returned an error (HTTP {status}). Check Ollama and try again."
+    )
 
 
 @contextmanager
-def response(endpoint: str, payload: dict | None, cancel: Cancellation,
-             timeouts: Timeouts) -> Iterator[tuple[http.client.HTTPResponse, Deadline]]:
+def response(
+    endpoint: str, payload: dict | None, cancel: Cancellation, timeouts: Timeouts
+) -> Iterator[tuple[http.client.HTTPResponse, Deadline]]:
     cancel.check()
     origin = urlsplit(config.ollama_origin())
     assert origin.hostname is not None  # config.ollama_origin validates the HTTP origin.
@@ -125,9 +147,16 @@ def response(endpoint: str, payload: dict | None, cancel: Cancellation,
         with cancel.on_cancel(interrupt), Deadline(timeouts, interrupt) as deadline:
             try:
                 data = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
-                connection.request("POST" if data is not None else "GET", endpoint, body=data,
-                                   headers={"Content-Type": "application/json", "Accept": "application/json, application/x-ndjson",
-                                            "Connection": "close"})
+                connection.request(
+                    "POST" if data is not None else "GET",
+                    endpoint,
+                    body=data,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Accept": "application/json, application/x-ndjson",
+                        "Connection": "close",
+                    },
+                )
                 reply = connection.getresponse()
                 cancel.check()
                 deadline.check()
@@ -154,8 +183,7 @@ def response(endpoint: str, payload: dict | None, cancel: Cancellation,
             connection.close()
 
 
-def json_response(endpoint: str, payload: dict | None, cancel: Cancellation,
-                  timeouts: Timeouts) -> dict:
+def json_response(endpoint: str, payload: dict | None, cancel: Cancellation, timeouts: Timeouts) -> dict:
     with response(endpoint, payload, cancel, timeouts) as (reply, deadline):
         raw = reply.read(16 * 1024 * 1024 + 1)
         cancel.check()

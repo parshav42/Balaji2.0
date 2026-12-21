@@ -1,4 +1,5 @@
 """First-party stdio MCP server with safe public exports and authenticated host transport."""
+
 from __future__ import annotations
 
 import argparse
@@ -27,17 +28,28 @@ _caller = Caller("mcp-export:" + uuid4().hex, "mcp")
 
 @server.list_tools()
 async def list_tools() -> list[types.Tool]:
-    return [types.Tool(name=tool.name, description=tool.description,
-                       inputSchema=tool.schema if _private_key else tool.model_schema()["function"]["parameters"])
-            for tool in BUILTINS.values() if _private_key or tool.name in _exports]
+    return [
+        types.Tool(
+            name=tool.name,
+            description=tool.description,
+            inputSchema=tool.schema if _private_key else tool.model_schema()["function"]["parameters"],
+        )
+        for tool in BUILTINS.values()
+        if _private_key or tool.name in _exports
+    ]
 
 
 def _authorized(name: str, arguments: dict, meta) -> bool:
     if not _private_key or not meta or name not in BUILTINS:
         return False
     nonce, signature = getattr(meta, "balajiNonce", ""), getattr(meta, "balajiSignature", "")
-    if (not isinstance(nonce, str) or not re.fullmatch("[0-9a-f]{32}", nonce) or not isinstance(signature, str)
-            or nonce in _seen or len(_seen) >= 4096):
+    if (
+        not isinstance(nonce, str)
+        or not re.fullmatch("[0-9a-f]{32}", nonce)
+        or not isinstance(signature, str)
+        or nonce in _seen
+        or len(_seen) >= 4096
+    ):
         return False
     expected = hmac.digest(bytes.fromhex(_private_key), canonical([nonce, name, arguments]).encode(), "sha256").hex()
     if not hmac.compare_digest(expected, signature) or dispatcher.policy(BUILTINS[name]).mode == "deny":
@@ -56,14 +68,20 @@ async def call_tool(name: str, arguments: dict) -> types.CallToolResult:
             if not _authorized(name, arguments, server.request_context.meta):
                 outcome = Outcome("denied", "Host authorization required.")
             else:
-                outcome = await anyio.to_thread.run_sync(lambda: tools.perform(name, arguments, internal=True, cancel=cancel), abandon_on_cancel=True)
+                outcome = await anyio.to_thread.run_sync(
+                    lambda: tools.perform(name, arguments, internal=True, cancel=cancel), abandon_on_cancel=True
+                )
         elif name not in _exports:
             outcome = Outcome("denied", "This capability has not been exported by the operator.")
         else:
-            outcome = await anyio.to_thread.run_sync(lambda: dispatcher.invoke(name, arguments, _caller, cancel=cancel), abandon_on_cancel=True)
+            outcome = await anyio.to_thread.run_sync(
+                lambda: dispatcher.invoke(name, arguments, _caller, cancel=cancel), abandon_on_cancel=True
+            )
             if outcome.pending:
                 state.save_pending(_caller, outcome.pending)
-                outcome = Outcome("pending", "Local operator confirmation required. Run balaji mcp approve " + outcome.pending["id"])
+                outcome = Outcome(
+                    "pending", "Local operator confirmation required. Run balaji mcp approve " + outcome.pending["id"]
+                )
     except Exception:  # noqa: BLE001 - never return internal diagnostics to peers.
         outcome = Outcome("failure", "Local tool failed. Check the actual state before trying again.")
     finally:
@@ -71,8 +89,11 @@ async def call_tool(name: str, arguments: dict) -> types.CallToolResult:
     payload = {"status": outcome.status, "text": outcome.text, "data": outcome.data}
     if len(canonical(payload).encode()) > 131072:
         payload = {"status": "failure", "text": "Local tool result exceeded the size limit.", "data": None}
-    return types.CallToolResult(content=[types.TextContent(type="text", text=str(payload["text"]))],
-                                structuredContent=payload, isError=payload["status"] != "success")
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=str(payload["text"]))],
+        structuredContent=payload,
+        isError=payload["status"] != "success",
+    )
 
 
 async def _run() -> None:

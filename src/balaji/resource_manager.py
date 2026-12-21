@@ -1,4 +1,5 @@
 """Bounded model admission, shared heavy-work exclusion and adaptive profiles."""
+
 from __future__ import annotations
 
 import os
@@ -86,8 +87,7 @@ def _resident_for(model: InstalledModel, residents: list[ResidentModel]) -> Resi
     return next((item for item in residents if item.name == model.name and item.digest == model.digest), None)
 
 
-def estimated_additional_bytes(model: InstalledModel, context_length: int,
-                               resident: ResidentModel | None) -> int:
+def estimated_additional_bytes(model: InstalledModel, context_length: int, resident: ResidentModel | None) -> int:
     # A context change can trigger a reload. Credit only a confirmed matching resident allocation.
     credit = min(model.size, resident.size) if resident and resident.context_length == context_length else 0
     return estimate_model_bytes(model.size, context_length) - credit
@@ -109,8 +109,14 @@ def _keep_alive(profile: Profile, resident: ResidentModel | None) -> str | None:
     return f"{min(seconds, profile.retention_seconds)}s"
 
 
-def plan_generation(model: InstalledModel, residents: list[ResidentModel], snapshot: hardware.Resources,
-                    messages: list[dict], tools: list[dict], excerpts: list[dict]) -> GenerationRequest:
+def plan_generation(
+    model: InstalledModel,
+    residents: list[ResidentModel],
+    snapshot: hardware.Resources,
+    messages: list[dict],
+    tools: list[dict],
+    excerpts: list[dict],
+) -> GenerationRequest:
     profile = profile_for(snapshot.total_ram)
     context = min(config.CONTEXT_LENGTH, profile.max_context)
     budget = available_budget(snapshot, profile)
@@ -125,13 +131,29 @@ def plan_generation(model: InstalledModel, residents: list[ResidentModel], snaps
             except ContextOverflow:
                 overflow = True
                 break  # Reducing context further cannot fit the required content.
-            return GenerationRequest(model.name, prepared.messages, tools, context, output_tokens,
-                                     _keep_alive(profile, retention_owner))
+            # Shrink only after budgeting the full request. Preserve every chosen
+            # history turn, reference and output token, and avoid resident reloads.
+            threads = None
+            if snapshot.total_ram < 6 * GIB and retention_owner is None:
+                if context > 1024 and prepared.estimated_input_tokens + output_tokens <= 1024:
+                    context = 1024
+                threads = min(4, os.cpu_count() or 1)
+            return GenerationRequest(
+                model.name,
+                prepared.messages,
+                tools,
+                context,
+                output_tokens,
+                _keep_alive(profile, retention_owner),
+                threads,
+            )
         if context == 512:
             break
         context = max(512, context // 2)
     if overflow:
-        raise ContextOverflow("The current request, instructions or tool results exceed the available context. Ask a shorter question or select a larger context.")
+        raise ContextOverflow(
+            "The current request, instructions or tool results exceed the available context. Ask a shorter question or select a larger context."
+        )
     raise InsufficientResources(
         f"{model.name} cannot safely fit with {snapshot.available_ram / GIB:.2f} GiB RAM available "
         f"({profile.reserve_bytes / MIB:.0f} MiB OS reserve). Close other apps or select a smaller installed model."

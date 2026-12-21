@@ -11,25 +11,29 @@ from balaji.mcp import dispatcher, state
 def test_persistent_reminder_once_and_cancel():
     load()
     future = datetime.now(scheduler.local_zone()) + timedelta(hours=1)
-    result = dispatcher.invoke("schedule__reminder", {"title": "Study", "due": future.isoformat()},
-                               state.local_caller(), approval=lambda *_: True)
+    result = dispatcher.invoke(
+        "schedule__reminder",
+        {"title": "Study", "due": future.isoformat()},
+        state.local_caller(),
+        approval=lambda *_: True,
+    )
     assert result.ok and result.verification == "verified"
     delivered = []
-    assert scheduler.tick(delivered.append, now=future.timestamp()+1)
-    assert not scheduler.tick(delivered.append, now=future.timestamp()+2)
+    assert scheduler.tick(delivered.append, now=future.timestamp() + 1)
+    assert not scheduler.tick(delivered.append, now=future.timestamp() + 2)
     assert delivered == ["Study"] and scheduler.history()[0]["state"] == "completed"
     identifier = scheduler.add("reminder", "Cancel me", future.isoformat())
     assert scheduler.cancel_job(identifier)
-    assert not scheduler.tick(delivered.append, now=future.timestamp()+2)
+    assert not scheduler.tick(delivered.append, now=future.timestamp() + 2)
 
 
 def test_recurring_and_missed_policy():
     future = datetime.now(scheduler.local_zone()) + timedelta(hours=1)
     scheduler.add("reminder", "Daily", future.isoformat(), "daily", "skip")
     delivered = []
-    assert scheduler.tick(delivered.append, now=future.timestamp()+3600)
+    assert scheduler.tick(delivered.append, now=future.timestamp() + 3600)
     assert delivered == [] and scheduler.history()[0]["state"] == "skipped"
-    assert scheduler.list_jobs()[0]["due"] > future.timestamp()+3600
+    assert scheduler.list_jobs()[0]["due"] > future.timestamp() + 3600
 
 
 def test_private_desktop_ipc(tmp_path):

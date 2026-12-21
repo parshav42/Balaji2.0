@@ -47,8 +47,18 @@ def test_memory_crud_duplicate_expiry():
 
 def test_docx_xlsx_and_csv_ingestion():
     for filename, member, xml, query in (
-        ("sample.docx", "word/document.xml", '<w:document xmlns:w="w"><w:p><w:r><w:t>Orchids</w:t></w:r></w:p></w:document>', "Orchids"),
-        ("sample.xlsx", "xl/worksheets/sheet1.xml", '<worksheet><row><c t="inlineStr"><is><t>Lavender</t></is></c></row></worksheet>', "Lavender"),
+        (
+            "sample.docx",
+            "word/document.xml",
+            '<w:document xmlns:w="w"><w:p><w:r><w:t>Orchids</w:t></w:r></w:p></w:document>',
+            "Orchids",
+        ),
+        (
+            "sample.xlsx",
+            "xl/worksheets/sheet1.xml",
+            '<worksheet><row><c t="inlineStr"><is><t>Lavender</t></is></c></row></worksheet>',
+            "Lavender",
+        ),
     ):
         file = io.BytesIO()
         with zipfile.ZipFile(file, "w") as archive:
